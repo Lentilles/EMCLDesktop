@@ -28,13 +28,14 @@ public sealed record MeterConnectionOptions(
     DlmsConformance Conformance, bool IgnoreIdenticalObjectListEntries,
     ProtocolLimits Limits, string Transport = "TCP", SerialPortSettings? Serial = null)
 {
+    internal const int DefaultHdlcInformationFrameRetryCount = 3;
     internal const double DefaultHdlcAcknowledgementTimeoutSeconds = 1;
     internal const DlmsConformance SelectableConformance = LnAssociationOptions.SupportedConformance
         | DlmsConformance.BlockTransferWithAction | DlmsConformance.GeneralBlockTransfer
         | DlmsConformance.GeneralProtection;
 
     public HighGmacSettings? HighGmac { get; init; }
-    public int HdlcInformationFrameRetryCount { get; init; }
+    public int HdlcInformationFrameRetryCount { get; init; } = DefaultHdlcInformationFrameRetryCount;
     public double HdlcAcknowledgementTimeoutSeconds { get; init; } = DefaultHdlcAcknowledgementTimeoutSeconds;
     public HdlcLinkParameters? HdlcParameters { get; init; }
     public bool UseFixedInvokeC1 { get; init; }
@@ -84,14 +85,15 @@ public sealed record MeterConnectionOptions(
 
     internal static void ValidateHdlcRecovery(int retryCount, double acknowledgementTimeout, double idleTimeout)
     {
-        if (retryCount is < 0 or > 1)
-            throw new ArgumentException("Для HDLC выберите 0 или 1 повтор.");
+        if (retryCount < 0)
+            throw new ArgumentException("Укажите неотрицательное число повторов HDLC.");
         if (!double.IsFinite(acknowledgementTimeout) || acknowledgementTimeout < 0.001 ||
             acknowledgementTimeout * 1000 > uint.MaxValue - 1)
             throw new ArgumentException("Таймаут подтверждения HDLC должен быть не меньше 0,001 с и поддерживаться .NET.");
-        // Leave time for the initial acknowledgement, the RR poll and the replay.
-        if (retryCount > 0 && !(3 * acknowledgementTimeout < idleTimeout))
-            throw new ArgumentException("При повторах HDLC таймаут «Без обмена» должен превышать три таймаута подтверждения.");
+        // Leave time for the initial wait, all RR polls and the response to the last poll.
+        double minimumIdleTimeout = (retryCount + 2d) * acknowledgementTimeout;
+        if (retryCount > 0 && !(minimumIdleTimeout < idleTimeout))
+            throw new ArgumentException($"При заданном числе повторов HDLC таймаут «Без обмена» должен быть больше {minimumIdleTimeout:g} с.");
     }
 
     public IByteTransportFactory CreateTransportFactory()
@@ -455,11 +457,12 @@ public sealed class MeterConnection : IAsyncDisposable
         await operationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            // GET decodes the A-XDR array before applying the Association LN schema.
-            var list = await session.GetAsync(CosemClassIds.AssociationLn, associationName,
-                AssociationLnMembers.Attributes.ObjectList, cancellationToken: cancellationToken).ConfigureAwait(false);
-            var (imported, skipped, errors) = AssociationCatalogReader.Import(list, options.AssociationVersion,
-                options.IgnoreIdenticalObjectListEntries, options.Limits, progress, cancellationToken);
+            var importer = CatalogDefinitions.CreateImporter(options.Limits);
+            await using var entries = await session.OpenObjectListWithDiagnosticsAsync(importer,
+                options.AssociationVersion, associationName, cancellationToken).ConfigureAwait(false);
+            var (imported, skipped, errors) = await AssociationCatalogReader.ImportAsync(entries,
+                options.AssociationVersion, options.IgnoreIdenticalObjectListEntries, options.Limits, progress,
+                cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             Association = imported;
             SkippedDuplicateEntries = skipped;

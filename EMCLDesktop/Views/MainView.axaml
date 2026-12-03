@@ -7,6 +7,14 @@
              x:DataType="vm:MainViewModel">
     <UserControl.Resources>
         <SolidColorBrush x:Key="ObjectListWarningBrush" Color="#FFBC77" />
+        <DataTemplate x:Key="TreeReadProgressTemplate" x:DataType="vm:MainViewModel">
+            <StackPanel Spacing="5">
+                <TextBlock Text="{Binding TreeReadProgressText}" TextWrapping="Wrap" Foreground="#69C4E1" FontSize="12" />
+                <ProgressBar Maximum="{Binding TreeReadProgressMaximum}" Value="{Binding TreeReadCurrent, Mode=OneWay}"
+                             IsIndeterminate="{Binding IsTreeReadIndeterminate}" Height="8"
+                             AutomationProperties.Name="Чтение дерева объектов" />
+            </StackPanel>
+        </DataTemplate>
     </UserControl.Resources>
     <UserControl.Styles>
         <StyleInclude Source="/Styles/CommonStyles.axaml" />
@@ -252,6 +260,8 @@
                             </Grid>
                             <Button Content="Считать дерево" Classes="secondary member-action"
                                     Command="{Binding ReadTreeCommand}" HorizontalAlignment="Stretch" />
+                            <ContentControl Content="{Binding}" ContentTemplate="{StaticResource TreeReadProgressTemplate}"
+                                            IsVisible="{Binding IsTreeReadInProgress}" HorizontalContentAlignment="Stretch" />
                             <TextBox x:Name="ObjectSearchBox" Text="{Binding SearchText}" PlaceholderText="OBIS, класс или ID">
                                 <TextBox.InnerRightContent>
                                     <ToggleButton x:Name="RegexToggle" Content=".*" Classes="regex-toggle"
@@ -692,12 +702,15 @@
                     <Path Width="12" Height="12" Stretch="Uniform" Stroke="{Binding $parent[Button].Foreground}"
                           StrokeThickness="1.8" Data="M 12,2 A 10,10 0 1 1 12,22 A 10,10 0 1 1 12,2 M 12,10 V 17 M 12,6 V 7" />
                 </Button>
-                <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Spacing="5" Margin="0,8,0,0"
-                            IsVisible="{Binding IsTreeReadInProgress}">
-                    <TextBlock Text="{Binding TreeReadProgressText}" Foreground="#69C4E1" FontSize="12" />
-                    <ProgressBar Minimum="0" Maximum="{Binding TreeReadProgressMaximum}" Value="{Binding TreeReadCurrent}"
-                                 IsIndeterminate="{Binding IsTreeReadIndeterminate}" Height="6" />
-                </StackPanel>
+                <ContentControl Grid.Row="1" Grid.ColumnSpan="3" Margin="0,8,0,0" HorizontalContentAlignment="Stretch"
+                                Content="{Binding}" ContentTemplate="{StaticResource TreeReadProgressTemplate}">
+                    <ContentControl.IsVisible>
+                        <MultiBinding Converter="{x:Static converters:BoolConverters.And}">
+                            <Binding Path="IsTreeReadInProgress" />
+                            <Binding Path="!IsObjectsTab" />
+                        </MultiBinding>
+                    </ContentControl.IsVisible>
+                </ContentControl>
                 <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Spacing="5" Margin="0,8,0,0"
                             IsVisible="{Binding IsProfileReadInProgress}">
                     <TextBlock Text="{Binding ProfileReadProgressText}" Foreground="#69C4E1" FontSize="12" />

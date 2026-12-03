@@ -10,6 +10,8 @@ public readonly record struct InspectionRange(int Offset, int Length)
 public sealed record InspectionField(string Name, string Value, IReadOnlyList<InspectionRange> Ranges,
     IReadOnlyList<InspectionField> Children)
 {
+    internal const string AssociationObjectsName = "Объекты ассоциации";
+
     public bool IsError { get; init; }
     internal DlmsValue? DecodedValue { get; init; }
     public string Label => string.IsNullOrEmpty(Value) ? Name : $"{Name}: {Value}";

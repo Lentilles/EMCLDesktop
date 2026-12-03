@@ -51,7 +51,6 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
         [StopBits.One, StopBits.OnePointFive, StopBits.Two];
     public IReadOnlyList<Handshake> SerialHandshakes { get; } = Enum.GetValues<Handshake>();
     public IReadOnlyList<string> Framings { get; } = ["Wrapper", "HDLC"];
-    public IReadOnlyList<int> HdlcRetryCounts { get; } = [0, 1];
     public IReadOnlyList<string> Authentications { get; } = ["None", "Low", "High", "HighGMAC"];
     public IReadOnlyList<string> PasswordFormats { get; } = ["UTF-8", "Hex", "Environment"];
     public IReadOnlyList<string> TraceFormats { get; } =
@@ -99,7 +98,8 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
     [ObservableProperty] public partial string HdlcMaxRxBytes { get; set; } =
         HdlcNegotiation.MaximumInformationBytes.ToString(CultureInfo.InvariantCulture);
     [ObservableProperty] public partial bool AreHdlcSizesLinked { get; set; } = true;
-    [ObservableProperty] public partial int HdlcInformationFrameRetryCount { get; set; }
+    [ObservableProperty] public partial int HdlcInformationFrameRetryCount { get; set; } =
+        MeterConnectionOptions.DefaultHdlcInformationFrameRetryCount;
     [ObservableProperty] public partial string HdlcAcknowledgementTimeoutSeconds { get; set; } =
         MeterConnectionOptions.DefaultHdlcAcknowledgementTimeoutSeconds.ToString(CultureInfo.InvariantCulture);
     [ObservableProperty] public partial string AssociationVersion { get; set; } = "1";
@@ -152,7 +152,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
     [ObservableProperty] public partial bool IsReading { get; set; }
     [ObservableProperty] public partial bool IsTreeReadInProgress { get; set; }
     [ObservableProperty] public partial int TreeReadCurrent { get; set; }
-    [ObservableProperty] public partial int TreeReadTotal { get; set; }
+    [ObservableProperty] public partial int? TreeReadTotal { get; set; }
     [ObservableProperty] public partial string TreeReadProgressText { get; set; } = "";
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsProfileReadInProgress), nameof(IsProfileReadIndeterminate),
@@ -181,8 +181,8 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
     public bool IsConnectionChanging => IsConnecting || IsDisconnecting;
     public bool CanSelectObjects => !IsReading && !IsBusy;
     public bool CanEditConfiguration => !IsReading && !IsBusy;
-    public int TreeReadProgressMaximum => Math.Max(1, TreeReadTotal);
-    public bool IsTreeReadIndeterminate => TreeReadTotal == 0;
+    public int TreeReadProgressMaximum => Math.Max(1, TreeReadTotal.GetValueOrDefault());
+    public bool IsTreeReadIndeterminate => !TreeReadTotal.HasValue;
     private int? ProfileReadTotal => ProfileReadProgress?.TotalRows ?? ProfileReadProgress?.TotalBytes;
     public bool IsProfileReadInProgress => ProfileReadProgress.HasValue;
     public bool IsProfileReadIndeterminate => !ProfileReadTotal.HasValue;
@@ -365,7 +365,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
         ReadTreeCommand.NotifyCanExecuteChanged();
         UpdateObjectOperationAvailability();
     }
-    partial void OnTreeReadTotalChanged(int value)
+    partial void OnTreeReadTotalChanged(int? value)
     {
         OnPropertyChanged(nameof(TreeReadProgressMaximum));
         OnPropertyChanged(nameof(IsTreeReadIndeterminate));
@@ -375,7 +375,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
     {
         int version = ++treeReadVersion;
         TreeReadCurrent = 0;
-        TreeReadTotal = 0;
+        TreeReadTotal = null;
         TreeReadProgressText = "Получение ответа object_list…";
         IsTreeReadInProgress = true;
         return new Progress<ObjectListProgress>(value =>
@@ -383,7 +383,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
             if (!IsTreeReadInProgress || version != treeReadVersion || OperationToken.IsCancellationRequested) return;
             TreeReadCurrent = value.Current;
             TreeReadTotal = value.Total;
-            TreeReadProgressText = $"Обработано записей дерева: {value.Current} из {value.Total}";
+            TreeReadProgressText = $"Загружено {value.Current} из {value.Total} объектов";
         });
     }
 
@@ -1146,7 +1146,11 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
         Status = "Чтение дерева объектов…";
         try
         {
-            await meter.RefreshCatalogAsync(StartTreeReadProgress(), operation.Token);
+            var progress = StartTreeReadProgress();
+            if (Avalonia.Application.Current is not null && Dispatcher.UIThread.CheckAccess())
+                await Dispatcher.Yield(DispatcherPriority.Background);
+
+            await meter.RefreshCatalogAsync(progress, operation.Token);
             operation.Token.ThrowIfCancellationRequested();
             ++selectionVersion;
             PopulateObjects(meter);

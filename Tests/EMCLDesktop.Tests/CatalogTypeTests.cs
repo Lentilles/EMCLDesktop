@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Collections.Concurrent;
 using System.Reflection;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -282,6 +283,100 @@ public class CatalogTypeTests
     }
 
     [Theory]
+    [InlineData(false, false, 2u)]
+    [InlineData(true, false, 2u)]
+    [InlineData(false, true, 2u)]
+    [InlineData(false, false, 3u)]
+    public async Task ReadTreeAsync_WaitingForLastBlock_ReportsProgressAndKeepsPreviousTree(
+        bool splitHeader, bool cancel, uint lastBlockNumber)
+    {
+        await using var vm = CreateViewModel();
+        var first = Entry(3, 0, Obis(0), 2);
+        var malformedRights = Entry(3, 0, Obis(1), DlmsValue.Structure());
+        var last = Entry(3, 0, Obis(2), 2);
+        var axdr = new AxdrCodec();
+        int firstBlockLength = splitHeader ? 1 : axdr.EncodeBytes(DlmsValue.Array(first, malformedRights)).Length;
+        var channel = new ObjectListChannel(DlmsValue.Array(first, malformedRights, first, last),
+            useBlocks: true, firstBlockLength: firstBlockLength, holdLastBlock: true, lastBlockNumber: lastBlockNumber);
+        var session = new DlmsClientSession(channel, new ClientSessionOptions());
+        await session.AssociateAsync();
+        await using var meter = CreateMeter(session, ignoreDuplicates: true);
+        Import(vm, meter, Entry(3, 0, Obis(9), 2));
+        var previousAssociation = meter.Association;
+        var previousObject = Assert.Single(vm.Objects);
+        typeof(MainViewModel).GetField("connection", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(vm, meter);
+        vm.IsConnected = true;
+
+        var messages = new ConcurrentQueue<string>();
+        var loadedTwo = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        vm.PropertyChanged += (_, change) =>
+        {
+            if (change.PropertyName != nameof(vm.TreeReadProgressText))
+                return;
+            messages.Enqueue(vm.TreeReadProgressText);
+            if (vm.TreeReadProgressText == "Загружено 2 из 4 объектов")
+                loadedTwo.TrySetResult();
+        };
+        var timeout = TimeSpan.FromSeconds(5);
+        var read = vm.ReadTreeCommand.ExecuteAsync(null);
+        try
+        {
+            await channel.LastBlockRequested.Task.WaitAsync(timeout);
+            if (splitHeader)
+            {
+                Assert.True(vm.IsTreeReadIndeterminate);
+                Assert.Null(vm.TreeReadTotal);
+            }
+            else
+            {
+                await loadedTwo.Task.WaitAsync(timeout);
+                Assert.Contains("Загружено 0 из 4 объектов", messages);
+                Assert.False(vm.IsTreeReadIndeterminate);
+                Assert.Equal(2, vm.TreeReadCurrent);
+                Assert.Equal(4, vm.TreeReadTotal);
+            }
+
+            Assert.False(read.IsCompleted);
+            Assert.Same(previousAssociation, meter.Association);
+            Assert.Same(previousObject, Assert.Single(vm.Objects));
+
+            if (cancel)
+                vm.CancelOperationCommand.Execute(null);
+            else
+                channel.AllowLastBlock.TrySetResult();
+
+            await read.WaitAsync(timeout);
+            Assert.False(vm.IsTreeReadInProgress);
+            Assert.Equal(1, channel.Gets);
+            Assert.Equal(1, channel.NextBlocks);
+            if (cancel || lastBlockNumber != 2)
+            {
+                Assert.Same(previousAssociation, meter.Association);
+                Assert.Same(previousObject, Assert.Single(vm.Objects));
+                if (cancel)
+                    Assert.Contains("Чтение дерева отменено", vm.Status);
+                else
+                {
+                    Assert.True(vm.HasStatusError);
+                    Assert.Contains("block", vm.Status, StringComparison.OrdinalIgnoreCase);
+                }
+            }
+            else
+            {
+                Assert.Equal(3, vm.Objects.Count);
+                Assert.Equal(1, meter.SkippedDuplicateEntries);
+                Assert.Contains("access_rights", Object(vm, Obis(1)).ObjectListError);
+                Assert.True(meter.IsActive);
+            }
+        }
+        finally
+        {
+            channel.AllowLastBlock.TrySetResult();
+            await read.WaitAsync(timeout);
+        }
+    }
+
+    [Theory]
     [InlineData(true, "Duplicate logical name")]
     [InlineData(false, "Inconsistent versions of class")]
     public async Task RefreshCatalogAsync_WithConflictingObjects_PreservesPreviousCatalog(bool duplicateObis, string message)
@@ -402,7 +497,8 @@ public class CatalogTypeTests
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
-    private sealed class ObjectListChannel(DlmsValue list, bool useBlocks = false) : IApduChannel
+    private sealed class ObjectListChannel(DlmsValue list, bool useBlocks = false,
+        int firstBlockLength = 9, bool holdLastBlock = false, uint lastBlockNumber = 2) : IApduChannel
     {
         private readonly ApduCodec codec = new();
         private readonly Channel<ReadOnlyMemory<byte>> responses = Channel.CreateUnbounded<ReadOnlyMemory<byte>>();
@@ -410,8 +506,10 @@ public class CatalogTypeTests
         public DlmsValue ObjectList { get; set; } = list;
         public int Gets { get; private set; }
         public int NextBlocks { get; private set; }
+        public TaskCompletionSource LastBlockRequested { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource AllowLastBlock { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public ValueTask SendAsync(ReadOnlyMemory<byte> apdu, CancellationToken cancellationToken = default)
+        public async ValueTask SendAsync(ReadOnlyMemory<byte> apdu, CancellationToken cancellationToken = default)
         {
             var request = codec.Decode(new ReadOnlySequence<byte>(apdu)).Value;
             DlmsApdu reply;
@@ -430,12 +528,15 @@ public class CatalogTypeTests
                         break;
                     }
                     var bytes = new AxdrCodec().EncodeBytes(ObjectList);
-                    remainingBlock = bytes[9..];
-                    reply = new GetBlockResponse(ln.InvokeIdAndPriority, false, 1, [.. bytes.AsSpan(0, 9)]);
+                    remainingBlock = bytes[firstBlockLength..];
+                    reply = new GetBlockResponse(ln.InvokeIdAndPriority, false, 1, [.. bytes.AsSpan(0, firstBlockLength)]);
                     break;
                 case GetNextRequest next when next.BlockNumber == 1:
                     NextBlocks++;
-                    reply = new GetBlockResponse(next.InvokeIdAndPriority, true, 2, [.. remainingBlock]);
+                    LastBlockRequested.TrySetResult();
+                    if (holdLastBlock)
+                        await AllowLastBlock.Task.WaitAsync(cancellationToken);
+                    reply = new GetBlockResponse(next.InvokeIdAndPriority, true, lastBlockNumber, [.. remainingBlock]);
                     break;
                 case LnRequest ln when ln.Operation.Kind == CosemOperationKind.Read:
                     reply = new LnResponse(ln.Operation.Kind, ln.InvokeIdAndPriority,
@@ -447,7 +548,7 @@ public class CatalogTypeTests
                 default:
                     throw new InvalidOperationException($"Unexpected catalog-test request: {request}");
             }
-            return responses.Writer.WriteAsync(codec.EncodeBytes(reply), cancellationToken);
+            await responses.Writer.WriteAsync(codec.EncodeBytes(reply), cancellationToken);
         }
 
         public async ValueTask<ReadOnlyMemory<byte>?> ReceiveAsync(CancellationToken cancellationToken = default) =>

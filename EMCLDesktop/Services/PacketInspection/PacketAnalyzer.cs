@@ -2,9 +2,11 @@ using System.Buffers;
 using System.Buffers.Binary;
 using System.Globalization;
 using EMCL.Core.Codecs;
+using EMCL.Core.Objects;
 using EMCL.Core.Operations;
 using EMCL.Core.Values;
 using EMCL.Framing.Hdlc.Frames;
+using EMCL.Objects.Definitions;
 using EMCL.Protocol.Acse;
 using EMCL.Protocol.Apdu;
 using EMCL.Protocol.Axdr;
@@ -594,6 +596,8 @@ public sealed class PacketAnalyzer
                 if (response.ReturnDataError is { } returnedError)
                     packet = packet with { Diagnostic = Join(packet.Diagnostic, $"Ошибка return data: {returnedError}") };
                 packet = InterpretValue(packet, scope);
+                if (response.Kind == CosemOperationKind.Read)
+                    packet = DescribeAssociationObjects(packet, payload, inspection.DataOffset);
                 break;
             case GetNextRequest next:
                 string nextKey = RequestKey(scope, CosemOperationKind.Read, next.InvokeIdAndPriority);
@@ -605,7 +609,7 @@ public sealed class PacketAnalyzer
                 string blockKey = RequestKey(scope, CosemOperationKind.Read, block.InvokeIdAndPriority);
                 packet = MatchResponse(packet, blockKey, sender, false);
                 Put(packet);
-                ReadBlock(packet, block, inspection.BlockDataOffset, payload, blockKey, scope);
+                ReadBlock(packet, block, inspection.DataOffset, payload, blockKey, scope);
                 return;
             case DataNotification notification:
                 packet = packet with { DataValue = notification.Body, ValueText = DlmsDisplay.Value(notification.Body),
@@ -683,10 +687,28 @@ public sealed class PacketAnalyzer
                 assembled = assembled with { Diagnostic = error.Message };
             }
             assembled = InterpretValue(assembled with { Target = packet.Target, DataValue = value, ValueText = DlmsDisplay.Value(value) }, scope);
+            assembled = DescribeAssociationObjects(assembled, mapped, 0);
         }
         else assembled = assembled with { HasError = true, Diagnostic = $"Не удалось декодировать собранное значение: {decoded.Status} {decoded.Error}" };
         Put(assembled);
         LinkParts(transfer.Parts.Select(p => p.Packet.Id), assembled.Id, "DLMS-значение собрано");
+    }
+
+    private static InspectedPacket DescribeAssociationObjects(InspectedPacket packet, MappedPayload payload, int dataOffset)
+    {
+        if (packet.HasError || packet.Target is not
+            { ClassId: CosemClassIds.AssociationLn, Index: AssociationLnMembers.Attributes.ObjectList } ||
+            packet.DataValue is not { Type: DlmsType.Array } list)
+            return packet;
+
+        // The compact list uses the decoded array even when the detailed field tree exceeds its limit.
+        var objects = new InspectionField(InspectionField.AssociationObjectsName,
+            list.Items.Length.ToString(CultureInfo.InvariantCulture),
+            dataOffset < 0 ? [] : payload.Ranges(dataOffset, payload.Bytes.Length - dataOffset), [])
+        {
+            DecodedValue = list
+        };
+        return packet with { Fields = [objects, .. packet.Fields] };
     }
 
     private InspectedPacket InterpretValue(InspectedPacket packet, string scope)

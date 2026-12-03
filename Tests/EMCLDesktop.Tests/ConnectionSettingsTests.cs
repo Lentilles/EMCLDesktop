@@ -27,6 +27,7 @@ public class ConnectionSettingsTests
         Assert.True(vm.IsTcp, "Default transport changed");
         Assert.False(vm.IsSerial, "Default transport changed");
         Assert.Equal(defaultTransport, vm.Transport);
+        Assert.Equal(3, vm.HdlcInformationFrameRetryCount);
     }
 
     [Fact]
@@ -298,11 +299,16 @@ public class ConnectionSettingsTests
         Assert.Equal(0.75, savedHdlc["acknowledgementTimeoutSeconds"]!.GetValue<double>());
     }
 
-    [Fact]
-    public async Task LoadConfigurationAsync_SavedSerialSettings_RestoresLineAndAssociationOptions()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(7)]
+    public async Task LoadConfigurationAsync_SavedSerialSettings_RestoresLineAndAssociationOptions(int retryCount)
     {
         // Arrange
         await using var vm = CreateSerialViewModel();
+        vm.HdlcInformationFrameRetryCount = retryCount;
         await using var serialJson = new MemoryStream();
         await vm.SaveConfigurationAsync(serialJson);
         await using var restored = new MainViewModel();
@@ -316,7 +322,7 @@ public class ConnectionSettingsTests
               restored.SerialDataBits == 7 && restored.SerialParity == Parity.Even && restored.SerialStopBits == StopBits.Two &&
               restored.SerialHandshake == Handshake.XOnXOff && restored.SerialDtrEnable && restored.SerialRtsEnable,
             "Serial JSON round trip lost settings: " + restored.Status);
-        Assert.Equal(1, restored.HdlcInformationFrameRetryCount);
+        Assert.Equal(retryCount, restored.HdlcInformationFrameRetryCount);
         Assert.Equal("0.75", restored.HdlcAcknowledgementTimeoutSeconds);
         Assert.False(restored.UseFixedInvokeC1, "Disabled fixed 0xC1 setting did not round trip");
         Assert.Equal("High", restored.Authentication);
@@ -381,12 +387,15 @@ public class ConnectionSettingsTests
         Assert.False(restored.IgnoreInvokeIdValidation, "An older profile did not restore the default DLMS settings");
     }
 
-    [Fact]
-    public async Task SaveConfigurationAsync_IdleTimeoutBelowMinimum_ThrowsArgumentException()
+    [Theory]
+    [InlineData(1, "2.25")]
+    [InlineData(3, "3.75")]
+    public async Task SaveConfigurationAsync_IdleTimeoutAtRecoveryLimit_ThrowsArgumentException(int retryCount, string idleTimeout)
     {
         // Arrange
         await using var vm = CreateSerialViewModel();
-        vm.IdleTimeoutSeconds = "2.25";
+        vm.HdlcInformationFrameRetryCount = retryCount;
+        vm.IdleTimeoutSeconds = idleTimeout;
         using var stream = new MemoryStream();
 
         // Act

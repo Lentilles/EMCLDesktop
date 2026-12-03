@@ -273,16 +273,18 @@
                         <StackPanel Grid.Column="0" Spacing="5">
                             <TextBlock Text="Повторы неподтверждённых кадров HDLC"
                                        Classes="field-label" TextWrapping="Wrap" />
-                            <ComboBox ItemsSource="{Binding HdlcRetryCounts}"
-                                      SelectedItem="{Binding HdlcInformationFrameRetryCount}"
-                                      ToolTip.Tip="0 отключает восстановление по таймауту. При 1 клиент опрашивает счётчик через RR и повторяет исходящий I-кадр, если счётчик всё ещё ждёт его номер. После подтверждения AARQ клиент через RR запрашивает задержанный AARE."
-                                      HorizontalAlignment="Stretch" />
+                            <NumericUpDown Value="{Binding HdlcInformationFrameRetryCount, Mode=TwoWay}"
+                                           Minimum="0" Maximum="2147483647" Increment="1"
+                                           ParsingNumberStyle="Integer" FormatString="0" ShowButtonSpinner="False"
+                                           AutomationProperties.Name="Повторы неподтверждённых кадров HDLC"
+                                           ToolTip.Tip="По умолчанию 3 попытки. 0 отключает восстановление по таймауту. Клиент опрашивает счётчик через RR и повторяет исходящий I-кадр, если счётчик всё ещё ждёт его номер."
+                                           HorizontalAlignment="Stretch" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Spacing="5">
                             <TextBlock Text="Таймаут подтверждения HDLC, с"
                                        Classes="field-label" TextWrapping="Wrap" />
                             <TextBox Text="{Binding HdlcAcknowledgementTimeoutSeconds}"
-                                     ToolTip.Tip="При включённом повторе таймаут «Без обмена» должен быть больше трёх таймаутов подтверждения." />
+                                     ToolTip.Tip="При включённых повторах умножьте таймаут подтверждения на (число повторов + 2). Таймаут «Без обмена» должен быть больше результата." />
                         </StackPanel>
                     </Grid>
                     <StackPanel Spacing="5">

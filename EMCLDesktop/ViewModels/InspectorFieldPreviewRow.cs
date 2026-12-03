@@ -1,4 +1,5 @@
 using Avalonia;
+using EMCL.Core.Objects;
 using EMCL.Core.Values;
 using EMCLDesktop.Services;
 using EMCLDesktop.Services.PacketInspection;
@@ -26,6 +27,14 @@ public sealed record InspectorFieldPreviewRow(string Text, int Depth, bool IsFor
             return;
         }
 
+        if (field.Name == InspectionField.AssociationObjectsName)
+        {
+            rows.Add(new(field.Label, depth));
+            for (int index = 0; index < value.Items.Length; index++)
+                rows.Add(new($"{index + 1}. {DescribeAssociationObject(value.Items[index])}", depth + 1));
+            return;
+        }
+
         var items = DlmsDisplay.CollectionItems(value);
         if (!items.IsDefault)
         {
@@ -48,5 +57,20 @@ public sealed record InspectorFieldPreviewRow(string Text, int Depth, bool IsFor
 
         string summary = DlmsDisplay.IsNumeric(value.Type) ? field.Value.ReplaceLineEndings(" · ") : field.Value;
         rows.Add(new($"{field.Name} · {value.Type}: {summary}", depth));
+    }
+
+    private static string DescribeAssociationObject(DlmsValue entry)
+    {
+        // Read the identity from the wire without requiring valid access rights.
+        if (entry.Type != DlmsType.Structure || entry.Items.Length < 3 ||
+            entry.Items[0].Type != DlmsType.UInt16 || entry.Items[1].Type != DlmsType.UInt8 ||
+            entry.Items[2] is not { Type: DlmsType.OctetString, Bytes.Length: LogicalName.EncodedLength } logicalName)
+            return "Запись без корректного OBIS, класса или версии";
+
+        var classId = (ushort)entry.Items[0].AsUInt64();
+        var version = (byte)entry.Items[1].AsUInt64();
+        var obis = LogicalName.FromBytes(logicalName.Bytes.AsSpan());
+        string className = CatalogDefinitions.Find(classId, version) is { } definition ? $"{definition.Name} · " : "";
+        return $"{obis} · {className}класс {classId} · версия {version}";
     }
 }

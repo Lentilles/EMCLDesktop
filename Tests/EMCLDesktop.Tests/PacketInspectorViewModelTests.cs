@@ -1,3 +1,7 @@
+using EMCL.Core.Codecs;
+using EMCL.Core.Values;
+using EMCL.Protocol.Apdu;
+using EMCL.Protocol.Axdr;
 using EMCLDesktop.Services;
 using EMCLDesktop.Services.PacketInspection;
 using EMCLDesktop.ViewModels;
@@ -8,6 +12,8 @@ namespace EMCLDesktop.Tests;
 
 public class PacketInspectorViewModelTests
 {
+    private static readonly byte[] AssociationObjectListGet = Convert.FromHexString("C001C1000F0000280000FF0200");
+
     [Fact]
     public async Task AnalyzeTextCommand_ApduLog_PopulatesPacketsAndSelectsFirst()
     {
@@ -81,6 +87,78 @@ public class PacketInspectorViewModelTests
         Assert.False(sources.IsExpanded);
         inspector.SelectByte(frameFlag);
         Assert.True(sources.IsExpanded);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SelectedPacket_AssociationResponse_ShowsObjectIdentities(bool segmented)
+    {
+        using var inspector = new PacketInspectorViewModel(new DiagnosticTrace()) { SourceIndex = 1 };
+        var objects = DlmsValue.Array(AssociationObject(0, DlmsValue.Structure()), DlmsValue.Null, AssociationObject(2));
+        byte[] encoded = new AxdrCodec().EncodeBytes(objects);
+        byte[] response = [0xE6, 0xE7, 0, 0xC4, 1, 0xC1, 0, .. encoded];
+        var lines = new List<string>
+        {
+            $"TX: {FormatHex(CreateHdlcFrame([0xE6, 0xE6, 0, .. AssociationObjectListGet], control: 0x10))}"
+        };
+        if (segmented)
+        {
+            lines.Add($"RX: {FormatHex(CreateHdlcFrame(response[..15], rx: true, segmented: true, control: 0x30))}");
+            lines.Add($"RX: {FormatHex(CreateHdlcFrame(response[15..], rx: true, control: 0x32))}");
+        }
+        else
+        {
+            lines.Add($"RX: {FormatHex(CreateHdlcFrame(response, rx: true, control: 0x30))}");
+        }
+        inspector.InputText = string.Join('\n', lines);
+        await inspector.AnalyzeTextCommand.ExecuteAsync(null);
+
+        inspector.SelectedPacket = inspector.Packets[^1];
+
+        var field = Assert.IsType<InspectorFieldViewModel>(inspector.SelectedField);
+        Assert.Equal("Объекты ассоциации: 3", field.Label);
+        Assert.Collection(inspector.FieldPreview,
+            row => Assert.Equal("Объекты ассоциации: 3", row.Text),
+            row => Assert.Equal("1. 1.0.1.8.0.0 · Register · класс 3 · версия 0", row.Text),
+            row => Assert.Equal("2. Запись без корректного OBIS, класса или версии", row.Text),
+            row => Assert.Equal("3. 1.0.1.8.0.2 · Register · класс 3 · версия 0", row.Text));
+        Assert.Equal(segmented ? 2 : 1, field.Field.Ranges.Count);
+        var bytes = inspector.SelectedPacket.Packet.Bytes;
+        Assert.Equal(encoded, field.Field.Ranges.SelectMany(range => bytes.Skip(range.Offset).Take(range.Length)).ToArray());
+        Assert.Contains(inspector.Fields.SelectMany(item => item.Flatten()), item => item.Field.Name == "Полученное значение");
+    }
+
+    [Fact]
+    public async Task SelectedPacket_LargeAssociationBlockAssembly_ShowsAllObjectsBeyondFieldLimit()
+    {
+        using var inspector = new PacketInspectorViewModel(new DiagnosticTrace()) { SourceIndex = 1 };
+        const int objectCount = 1100;
+        var objects = DlmsValue.Array(Enumerable.Range(0, objectCount).Select(index => AssociationObject(index)).ToArray());
+        var chunks = new AxdrCodec().EncodeBytes(objects).Chunk(512).ToArray();
+        var codec = new ApduCodec();
+        var lines = new List<string> { $"TX: {FormatHex(CreateWrapperFrame(AssociationObjectListGet))}" };
+        for (int index = 0; index < chunks.Length; index++)
+        {
+            uint blockNumber = (uint)index + 1;
+            bool last = index == chunks.Length - 1;
+            var block = new GetBlockResponse(0xC1, last, blockNumber, [.. chunks[index]]);
+            lines.Add($"RX: {FormatHex(CreateWrapperFrame(codec.EncodeBytes(block), rx: true))}");
+            if (!last)
+                lines.Add($"TX: {FormatHex(CreateWrapperFrame(codec.EncodeBytes(new GetNextRequest(0xC1, blockNumber))))}");
+        }
+        inspector.InputText = string.Join('\n', lines);
+        await inspector.AnalyzeTextCommand.ExecuteAsync(null);
+
+        inspector.SelectedPacket = inspector.Packets[^1];
+
+        Assert.True(inspector.SelectedPacket.IsAssembled);
+        Assert.False(inspector.SelectedPacket.HasError);
+        Assert.Contains("предел отображения полей", inspector.SelectedPacket.Packet.Diagnostic);
+        Assert.Equal(chunks.Length, inspector.SelectedField?.Field.Ranges.Count);
+        Assert.Equal(objectCount + 1, inspector.FieldPreview.Count);
+        Assert.Equal("Объекты ассоциации: 1100", inspector.FieldPreview[0].Text);
+        Assert.Equal("1100. 1.0.1.8.4.75 · Register · класс 3 · версия 0", inspector.FieldPreview[^1].Text);
     }
 
     [Fact]
@@ -253,6 +331,14 @@ public class PacketInspectorViewModelTests
         await inspector.AnalyzeTextCommand.ExecuteAsync(null);
         return inspector;
     }
+
+    private static DlmsValue AssociationObject(int index, DlmsValue? rights = null) => DlmsValue.Structure(
+        DlmsValue.Number(DlmsType.UInt16, 3), DlmsValue.Number(DlmsType.UInt8, 0),
+        DlmsValue.Octets([1, 0, 1, 8, (byte)(index >> 8), (byte)index]),
+        rights ?? DlmsValue.Structure(
+            DlmsValue.Array(DlmsValue.Structure(DlmsValue.Number(DlmsType.Int8, 2),
+                DlmsValue.Number(DlmsType.Enum, 1), DlmsValue.Null)),
+            DlmsValue.Array()));
 
     private static string FormatHex(byte[] bytes) => string.Join(' ', bytes.Select(b => b.ToString("X2")));
 }

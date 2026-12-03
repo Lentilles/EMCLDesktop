@@ -1,13 +1,11 @@
 using System.Collections.Immutable;
-using System.Diagnostics;
+using EMCL.Client.Sessions;
 using EMCL.Core.Access;
 using EMCL.Core.Codecs;
-using EMCL.Core.Descriptors;
 using EMCL.Core.Objects;
 using EMCL.Core.Values;
 using EMCL.Objects.Association;
 using EMCL.Objects.Catalog;
-using EMCL.Objects.Definitions;
 
 namespace EMCLDesktop.Services;
 
@@ -15,58 +13,48 @@ internal static class AssociationCatalogReader
 {
     private const int AccessRightsField = 3;
     private const int ObjectEntryFieldCount = 4;
-    private static readonly DlmsValue EmptyList = DlmsValue.Array();
-    private static readonly DlmsValue EmptyRights = DlmsValue.Structure(EmptyList, EmptyList);
-    private static readonly TimeSpan ProgressInterval = TimeSpan.FromMilliseconds(50);
 
-    private enum AccessList { Attributes, Methods }
-
-    private readonly record struct ParsedObject(CosemClassDescriptor Descriptor, LogicalName Name,
-        ObjectAccessRights Rights, string? Error = null);
-
-    public static (ImportedAssociation Association, int Skipped, ImmutableDictionary<LogicalName, string> Errors) Import(
-        DlmsValue list, byte version, bool ignoreDuplicates, ProtocolLimits limits,
+    public static async Task<(ImportedAssociation Association, int Skipped, ImmutableDictionary<LogicalName, string> Errors)> ImportAsync(
+        AssociationObjectStream stream, byte version, bool ignoreDuplicates, ProtocolLimits limits,
         IProgress<ObjectListProgress>? progress, CancellationToken cancellationToken)
     {
-        if (version is not (AssociationLnMembers.Version1 or AssociationLnMembers.Version3))
-            throw new NotSupportedException("Association LN versions 1 and 3 are supported.");
-        if (list.Type != DlmsType.Array)
-            throw new AssociationImportException($"object_list: ожидался массив, получено {list.Type}.");
+        int total = stream.TotalCount;
+        progress?.Report(new ObjectListProgress(0, total));
+        var entries = new List<AssociationObjectEntry>();
+        await foreach (var entry in stream.WithCancellation(cancellationToken).ConfigureAwait(false))
+        {
+            entries.Add(entry);
+            progress?.Report(new ObjectListProgress(stream.CurrentCount, total));
+        }
 
-        var (entries, skipped) = ignoreDuplicates
-            ? IdenticalObjectListDuplicateFilter.Apply(list.Items, limits, cancellationToken)
-            : (list.Items, 0);
-        if (entries.Length > limits.MaxCollectionItems)
-            throw new AssociationImportException("Invalid object_list: Too many objects.");
-
-        var importer = CatalogDefinitions.CreateImporter(limits);
+        // Apply catalog validation after the complete GET has been checked by EMCL.
         var catalog = new ObjectCatalog("meter");
         var rights = ImmutableDictionary.CreateBuilder<LogicalName, ObjectAccessRights>();
         var errors = ImmutableDictionary.CreateBuilder<LogicalName, string>();
-        progress?.Report(new ObjectListProgress(0, entries.Length));
-        var lastReport = Stopwatch.GetTimestamp();
-        for (int index = 0; index < entries.Length; index++)
+        var duplicates = ignoreDuplicates ? new IdenticalObjectListDuplicateFilter(limits) : null;
+        int skipped = 0;
+        foreach (var entry in entries)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var parsed = ParseObject(entries[index], importer, version);
+            if (duplicates?.IsDuplicate(entry) == true)
+            {
+                skipped++;
+                continue;
+            }
+
             try
             {
-                catalog.Add(new CosemObject(parsed.Descriptor, parsed.Name));
+                catalog.Add(new CosemObject(entry.Descriptor, entry.LogicalName));
             }
             catch (ArgumentException error)
             {
                 throw new AssociationImportException($"Invalid object_list: {error.Message}", error);
             }
-            rights.Add(parsed.Name, parsed.Rights);
-            if (parsed.Error is { } diagnostic)
-                errors.Add(parsed.Name, $"Ошибка в object_list. {diagnostic}");
-
-            int current = index + 1;
-            if (progress is not null &&
-                (current == entries.Length || Stopwatch.GetElapsedTime(lastReport) >= ProgressInterval))
+            rights.Add(entry.LogicalName, entry.Rights);
+            if (!entry.Diagnostics.IsDefaultOrEmpty)
             {
-                progress.Report(new ObjectListProgress(current, entries.Length));
-                lastReport = Stopwatch.GetTimestamp();
+                var messages = entry.Diagnostics.Select(diagnostic => DescribeDiagnostic(entry.RawValue, diagnostic));
+                errors.Add(entry.LogicalName, $"Ошибка в object_list. {string.Join('\n', messages)}");
             }
         }
 
@@ -75,67 +63,25 @@ internal static class AssociationCatalogReader
         return (association, skipped, errors.ToImmutable());
     }
 
-    private static ParsedObject ParseObject(DlmsValue entry, AssociationImporter importer, byte version)
-    {
-        try
+    private static string DescribeDiagnostic(DlmsValue entry, AssociationObjectEntryDiagnostic diagnostic) =>
+        diagnostic.Kind switch
         {
-            var (descriptor, name, rights) = importer.ParseEntry(entry, version);
-            return new(descriptor, name, rights);
-        }
-        catch (FormatException originalError) when (entry.Type == DlmsType.Structure && entry.Items.Length >= AccessRightsField)
-        {
-            var (recoveredRights, diagnostic) = RecoverAccessRights(entry, importer, version);
-            // The importer still validates the identity and resolves the descriptor from the recovered rights.
-            var (descriptor, name, rights) = importer.ParseEntry(WithRights(entry, recoveredRights), version);
-            return new(descriptor, name, rights, diagnostic ?? originalError.Message);
-        }
-    }
-
-    private static (DlmsValue Rights, string? Error) RecoverAccessRights(DlmsValue entry,
-        AssociationImporter importer, byte version)
-    {
-        if (entry.Items.Length != ObjectEntryFieldCount)
-            return (EmptyRights, $"Запись объекта: {StructureError(entry, ObjectEntryFieldCount)}");
-
-        var rights = entry.Items[AccessRightsField];
-        if (StructureError(rights, 2) is { } structureError)
-            return (EmptyRights, $"access_rights: {structureError}");
-
-        var (attributes, attributeError) = RecoverAccessList(entry, rights.Items[0], AccessList.Attributes, importer, version);
-        var (methods, methodError) = RecoverAccessList(entry, rights.Items[1], AccessList.Methods, importer, version);
-        string? error = (attributeError, methodError) switch
-        {
-            (null, _) => methodError,
-            (_, null) => attributeError,
-            _ => $"{attributeError}\n{methodError}"
+            AssociationObjectEntryDiagnosticKind.ObjectStructure =>
+                $"Запись объекта: {StructureError(entry, ObjectEntryFieldCount) ?? diagnostic.Message}",
+            AssociationObjectEntryDiagnosticKind.AccessRights =>
+                $"access_rights: {StructureError(entry.Items[AccessRightsField], 2) ?? diagnostic.Message}",
+            AssociationObjectEntryDiagnosticKind.AttributeAccess =>
+                DescribeAccessListError(entry.Items[AccessRightsField].Items[0], "attribute_access", 3, diagnostic.Message),
+            AssociationObjectEntryDiagnosticKind.MethodAccess =>
+                DescribeAccessListError(entry.Items[AccessRightsField].Items[1], "method_access", 2, diagnostic.Message),
+            _ => diagnostic.Message
         };
-        return (DlmsValue.Structure(attributes, methods), error);
-    }
 
-    private static (DlmsValue Value, string? Error) RecoverAccessList(DlmsValue entry, DlmsValue list,
-        AccessList kind, AssociationImporter importer, byte version)
+    private static string DescribeAccessListError(DlmsValue list, string path, int expectedFields, string message)
     {
-        var isolatedRights = kind == AccessList.Methods
-            ? DlmsValue.Structure(EmptyList, list)
-            : DlmsValue.Structure(list, EmptyList);
-        try
-        {
-            importer.ParseEntry(WithRights(entry, isolatedRights), version);
-            return (list, null);
-        }
-        catch (FormatException error)
-        {
-            return (EmptyList, DescribeAccessListError(list, kind, error.Message));
-        }
-    }
-
-    private static string DescribeAccessListError(DlmsValue list, AccessList kind, string message)
-    {
-        string path = kind == AccessList.Methods ? "method_access" : "attribute_access";
         if (list.Type != DlmsType.Array)
             return $"{path}: ожидался массив, получено {list.Type}.";
 
-        int expectedFields = kind == AccessList.Methods ? 2 : 3;
         for (int index = 0; index < list.Items.Length; index++)
         {
             if (StructureError(list.Items[index], expectedFields) is { } error)
@@ -152,6 +98,4 @@ internal static class AssociationCatalogReader
             $"ожидалось полей: {expectedFields}, получено: {value.Items.Length}.";
     }
 
-    private static DlmsValue WithRights(DlmsValue entry, DlmsValue rights) =>
-        DlmsValue.Structure(entry.Items[0], entry.Items[1], entry.Items[2], rights);
 }

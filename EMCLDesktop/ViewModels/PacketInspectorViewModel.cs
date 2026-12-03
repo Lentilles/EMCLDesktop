@@ -420,7 +420,8 @@ public sealed partial class PacketInspectorViewModel : ObservableObject, IDispos
                         byteOwners[offset] = field;
         }
         SelectedField = previous is null ? null : FindField(previous);
-        SelectedField ??= flatFields.FirstOrDefault(f => f.Field.Name == "OBIS / logical name") ??
+        SelectedField ??= Fields.FirstOrDefault(f => f.Field.Name == InspectionField.AssociationObjectsName) ??
+                          flatFields.FirstOrDefault(f => f.Field.Name == "OBIS / logical name") ??
                           flatFields.FirstOrDefault(f => f.Field.Name is "Полученное значение" or "Собранное значение") ?? flatFields.FirstOrDefault();
         BuildBytePage();
         foreach (string name in new[] { nameof(HasPacket), nameof(PacketTitle), nameof(PacketOrigin), nameof(PacketSource) }) OnPropertyChanged(name);

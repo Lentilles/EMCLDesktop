@@ -12,7 +12,7 @@ using EMCL.Protocol.Axdr;
 namespace EMCLDesktop.Services.PacketInspection;
 
 internal sealed record ApduInspection(string Kind, InspectionField Field, DlmsApdu? Apdu,
-    string Diagnostic = "", bool HasError = false, int BlockDataOffset = -1);
+    string Diagnostic = "", bool HasError = false, int DataOffset = -1);
 
 /// <summary>Uses EMCL for decoding; this reader only records wire boundaries for the inspector.</summary>
 internal sealed class ApduFieldDecoder(MappedPayload payload)
@@ -21,7 +21,7 @@ internal sealed class ApduFieldDecoder(MappedPayload payload)
     private readonly byte[] bytes = payload.Bytes;
     private readonly List<InspectionField> fields = [];
     private int position, fieldCount;
-    private int blockDataOffset = -1;
+    private int dataOffset = -1;
 
     public static ApduInspection Decode(MappedPayload payload, bool inspectPrefix = false)
     {
@@ -64,7 +64,7 @@ internal sealed class ApduFieldDecoder(MappedPayload payload)
             result.Status == DecodeStatus.Done && result.Consumed == payload.Bytes.Length ? result.Value : null,
             diagnostic, result.Status is DecodeStatus.InvalidData or DecodeStatus.NeedMoreData ||
                         result.Status == DecodeStatus.Done && result.Consumed != payload.Bytes.Length,
-            reader.blockDataOffset);
+            reader.dataOffset);
     }
 
     public static string Name(byte tag) => tag switch
@@ -174,7 +174,7 @@ internal sealed class ApduFieldDecoder(MappedPayload payload)
                 else
                 {
                     ReadLengthField(fields, "Длина блока");
-                    blockDataOffset = position;
+                    dataOffset = position;
                     Take("Данные блока", $"{block.Data.Length} байт", block.Data.Length);
                 }
                 break;
@@ -193,7 +193,11 @@ internal sealed class ApduFieldDecoder(MappedPayload payload)
                         if (response.ReturnDataError is { } returnedError) Take("Ошибка return data", returnedError.ToString(), 1, isError: true);
                     }
                 }
-                if (response.Result.Value is { } returned) fields.Add(ReadValue("Полученное значение", returned));
+                if (response.Result.Value is { } returned)
+                {
+                    dataOffset = position;
+                    fields.Add(ReadValue("Полученное значение", returned));
+                }
                 break;
             case DataNotification notification:
                 Take("Long invoke ID / priority", $"0x{notification.LongInvokeIdAndPriority:X8}", 4);
