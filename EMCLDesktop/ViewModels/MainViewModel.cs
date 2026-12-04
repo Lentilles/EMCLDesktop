@@ -1043,21 +1043,6 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
             }
         }
         catch (IOException error) when (attemptedOptions?.Framing == "HDLC" &&
-                                         error.Message.Contains("exceeding the negotiated receive limit of ",
-                                             StringComparison.Ordinal))
-        {
-            trace.Add($"Счётчик превысил согласованный MAX RX: {error.Message}");
-            if (attemptedOptions.HdlcParameters is { } sizes)
-                trace.Add($"Задано клиентом: MAX TX={sizes.MaximumTransmitInformationBytes}, " +
-                          $"MAX RX={sizes.MaximumReceiveInformationBytes} байт; " +
-                          "EMCL ограничивает эти значения ответом UA счётчика.");
-            ReportError("Счётчик прислал HDLC-кадр больше согласованного MAX RX. " +
-                        "Проверьте, что включено согласование MAX TX / MAX RX и заданный MAX RX " +
-                        "не меньше полученного информационного поля. " +
-                        "Предложение клиента, ответ UA и итоговые лимиты доступны в трассировке. " +
-                        $"Диагностика: {error.Message}");
-        }
-        catch (IOException error) when (attemptedOptions?.Framing == "HDLC" &&
                                          error.Message.Contains("HDLC link establishment (DM)",
                                              StringComparison.Ordinal))
         {

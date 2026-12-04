@@ -10,6 +10,7 @@ using EMCL.Framing;
 using EMCL.Framing.Hdlc.Frames;
 using EMCL.Protocol.Apdu;
 using EMCL.Transport.Channels;
+using EMCL.Transport.Streams;
 using EMCLDesktop.Services;
 using EMCLDesktop.ViewModels;
 using Xunit;
@@ -399,41 +400,40 @@ public class HdlcSizingTests
     }
 
     [Theory]
-    [InlineData(false, 128, 257)]
-    [InlineData(true, 128, 257)]
-    [InlineData(false, 571, 571)]
-    public async Task ToggleConnectionCommand_OversizedHdlcResponse_ReportsLimitAndClosesSession(bool explicitSizes, int peerSize, int responseSize)
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReceiveAsync_ExceedsNegotiatedLimits_WarnsOnFrameAndKeepsLinkUsable(bool segmented)
     {
-        // Arrange
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        await using var connectionVm = new MainViewModel
-        {
-            Host = "127.0.0.1", TcpPort = ((IPEndPoint)listener.LocalEndpoint).Port.ToString(),
-            Framing = "HDLC", Authentication = "None", UseHdlcLinkParameters = explicitSizes,
-            AreHdlcSizesLinked = false, HdlcMaxTxBytes = "1024", HdlcMaxRxBytes = "512"
-        };
-        var server = ServeInformationFrameAsync(listener, explicitSizes ? new(1024, 512) : null,
-            peerSize, responseSize, deadline.Token);
+        var trace = new DiagnosticTrace();
+        var parameters = new HdlcLinkParameters(256, 256);
+        var options = CreateLegacyOptions() with { HdlcParameters = parameters };
+        var framing = (ApduFraming.Hdlc)options.CreateFraming(trace);
+        var local = HdlcAddress.Client(16);
+        var remote = HdlcAddress.Server(1);
+        var codec = new HdlcCodec();
+        var ua = new HdlcFrame(local, remote, HdlcControl.Ua, HdlcNegotiation.CreateSnrmInformation(parameters));
+        var firstSegment = new HdlcFrame(local, remote, 0x20, [0xE6, 0xE7, 0, 0xA5], Segmented: true);
+        var oversized = new HdlcFrame(local, remote, segmented ? (byte)0x32 : (byte)0x30,
+            segmented ? [.. new byte[259]] : [0xE6, 0xE7, 0, .. new byte[256]]);
+        var next = new HdlcFrame(local, remote, segmented ? (byte)0x54 : (byte)0x52, [0xE6, 0xE7, 0, 0x42]);
+        HdlcFrame[] replies = segmented ? [ua, firstSegment, oversized, next] : [ua, oversized, next];
+        var transport = new ScriptedHdlcTransport(replies.SelectMany(codec.EncodeBytes).ToArray());
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        await using var channel = await HdlcApduChannel.ConnectAsync(transport, framing, cancellationToken: deadline.Token);
 
-        // Act
-        await connectionVm.ToggleConnectionCommand.ExecuteAsync(null).WaitAsync(deadline.Token);
-        await server;
+        await channel.SendAsync(new byte[] { 1 }, deadline.Token);
+        byte[] expected = segmented ? [0xA5, .. new byte[259]] : new byte[256];
+        Assert.Equal(expected, (await channel.ReceiveAsync(deadline.Token))!.Value.ToArray());
+        await channel.SendAsync(new byte[] { 2 }, deadline.Token);
+        Assert.Equal(new byte[] { 0x42 }, (await channel.ReceiveAsync(deadline.Token))!.Value.ToArray());
+        Assert.Equal(256, channel.Negotiation.Effective.MaximumReceiveInformationBytes);
+        Assert.Equal(1, channel.Negotiation.Effective.ReceiveWindowFrames);
 
-        // Assert
-        Assert.True(connectionVm.HasStatusError, "Oversized response lost its actionable error or original lengths");
-        Assert.Contains("больше согласованного MAX RX", connectionVm.Status);
-        Assert.Contains($"{responseSize} bytes", connectionVm.Status);
-        Assert.Contains("128 bytes", connectionVm.Status);
-        Assert.Contains("включено согласование MAX TX / MAX RX", connectionVm.Status);
-        Assert.False(connectionVm.IsConnected, "Oversized response left a connected or busy session");
-        Assert.False(connectionVm.IsConnecting, "Oversized response left a connected or busy session");
-        Assert.False(connectionVm.IsBusy, "Oversized response left a connected or busy session");
-        string history = connectionVm.GetTraceSnapshot();
-        Assert.Contains("Счётчик превысил согласованный MAX RX", history);
-        Assert.True((!explicitSizes || history.Contains("Задано клиентом: MAX TX=1024, MAX RX=512")), "Oversized response lost its original diagnostic or configured limits in the trace");
-        Assert.False(listener.Pending(), "Connection retried without an API to override the incorrect UA limits");
+        var markedFrame = Assert.Single(trace.Snapshot().Split(Environment.NewLine),
+            line => line.Contains("Предупреждение HDLC"));
+        Assert.Contains($"RX HDLC I N(S)={oversized.SendSequence}", markedFrame);
+        Assert.Contains("превышен согласованный MAX RX: 259 байт при лимите 256 байт", markedFrame);
+        Assert.Equal(segmented, markedFrame.Contains("превышено согласованное окно RX: кадров без подтверждения 2 при окне 1"));
     }
 
     [Theory]
@@ -500,6 +500,19 @@ public class HdlcSizingTests
         new MeterConnectionOptions("localhost", 4059, "HDLC", 16, 1, null, false, 1,
             "0.0.40.0.0.255", ClientAuthentication.None, "", "UTF-8", 10, 30, 20, 65535,
             DlmsConformance.Get, false, new ProtocolLimits());
+
+    private sealed class ScriptedHdlcTransport(byte[] replies) : IByteTransport
+    {
+        private readonly MemoryStream input = new(replies, writable: false);
+
+        public ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            input.ReadAsync(buffer, cancellationToken);
+
+        public ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) =>
+            ValueTask.CompletedTask;
+
+        public ValueTask DisposeAsync() => input.DisposeAsync();
+    }
 
     private static async Task ServeInformationFrameAsync(TcpListener listener, HdlcLinkParameters? proposal,
         int peerSize, int responseSize, CancellationToken cancellationToken)

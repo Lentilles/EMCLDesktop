@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Runtime.CompilerServices;
 using System.Text;
 using EMCL.Core.Codecs;
 using EMCL.Framing;
@@ -26,6 +27,7 @@ public sealed class DiagnosticTrace
     private readonly object gate = new();
     private readonly List<Entry> entries = [];
     private readonly List<TraceCapture> captures = [];
+    private readonly ConditionalWeakTable<HdlcFrame, StrongBox<int>> receivedFrameEntries = new();
     private int displayFormat;
     private long captureId;
     private long clearedThroughCaptureId;
@@ -91,6 +93,7 @@ public sealed class DiagnosticTrace
         lock (gate)
         {
             entries.Clear();
+            receivedFrameEntries.Clear();
             captures.Clear();
             clearedThroughCaptureId = captureId;
         }
@@ -167,11 +170,17 @@ public sealed class DiagnosticTrace
                 => $"RR N(R)={frame.ReceiveSequence}",
             _ => $"control=0x{frame.Control:X2}"
         };
-        Add($"{(received ? "RX" : "TX")} HDLC {kind}, " +
+        string message = $"{(received ? "RX" : "TX")} HDLC {kind}, " +
             $"source={frame.Source.Value}/{frame.Source.Length}B, " +
             $"destination={frame.Destination.Value}/{frame.Destination.Length}B, " +
             $"information={frame.Information.Length}B, segmented={frame.Segmented}" +
-            UaParameters(frame));
+            UaParameters(frame);
+        lock (gate)
+        {
+            if (received) receivedFrameEntries.AddOrUpdate(frame, new(entries.Count));
+            entries.Add(new(DateTimeOffset.Now, message));
+        }
+        NotifyChanged();
     }
 
     public void LogHdlcNegotiation(HdlcNegotiationResult result)
@@ -191,6 +200,14 @@ public sealed class DiagnosticTrace
     {
         switch (linkEvent)
         {
+            case HdlcLinkEvent.ReceiveInformationLimitExceeded oversized:
+                AddFrameWarning(oversized.Frame, $"превышен согласованный MAX RX: " +
+                    $"{oversized.Frame.Information.Length} байт при лимите {oversized.MaximumInformationBytes} байт.");
+                break;
+            case HdlcLinkEvent.ReceiveWindowExceeded window:
+                AddFrameWarning(window.Frame, $"превышено согласованное окно RX: " +
+                    $"кадров без подтверждения {window.OutstandingFrames} при окне {window.WindowFrames}. Кадр принят.");
+                break;
             case HdlcLinkEvent.ChecksumError checksum:
                 Add($"RX HDLC: кадр отброшен из-за ошибки контрольной суммы. {checksum.Error}");
                 break;
@@ -201,6 +218,17 @@ public sealed class DiagnosticTrace
                 Add($"TX HDLC: повтор I-кадра N(S)={retry.SendSequence} по ответу RR, попытка {retry.Attempt}.");
                 break;
         }
+    }
+
+    private void AddFrameWarning(HdlcFrame frame, string warning)
+    {
+        lock (gate)
+        {
+            if (!receivedFrameEntries.TryGetValue(frame, out var index)) return;
+            var entry = entries[index.Value];
+            entries[index.Value] = entry with { Message = $"{entry.Message} [Предупреждение HDLC: {warning}]" };
+        }
+        NotifyChanged();
     }
 
     private static string UaParameters(HdlcFrame frame)
