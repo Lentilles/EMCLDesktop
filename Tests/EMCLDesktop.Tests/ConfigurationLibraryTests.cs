@@ -16,7 +16,7 @@ public sealed class ConfigurationLibraryTests
             await library.SaveAsync("Счётчик", Encoding.UTF8.GetBytes("{\"catalog\":{}}"));
             var reopened = new ConfigurationLibrary(directory);
             Assert.Equal(new[] { "Счётчик" }, reopened.List());
-            await Assert.ThrowsAsync<System.Text.Json.JsonException>(() => reopened.SaveAsync("Счётчик", "{"u8.ToArray()));
+            await Assert.ThrowsAnyAsync<System.Text.Json.JsonException>(() => reopened.SaveAsync("Счётчик", "{"u8.ToArray()));
             Assert.Equal("{\"catalog\":{}}", Encoding.UTF8.GetString(await reopened.ReadAsync("Счётчик")));
             await reopened.SaveAsync("Счётчик", "{}"u8.ToArray());
             Assert.Equal("{}", Encoding.UTF8.GetString(await library.ReadAsync("Счётчик")));
