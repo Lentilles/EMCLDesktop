@@ -217,6 +217,8 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
     public MainViewModel()
     {
         Inspector = new(trace);
+        try { RefreshSavedConfigurations(); }
+        catch (Exception error) { ReportError($"Не удалось загрузить список конфигураций: {error.Message}"); }
         trace.Changed += OnTraceChanged;
     }
 

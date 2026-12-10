@@ -9,12 +9,7 @@ public sealed class PacketAssemblyGutter : Control
 {
     private const double BaseWidth = 16;
     private const double LaneSpacing = 6;
-    private static readonly IPen[] pens =
-    [
-        new Pen(Brush.Parse("#CA9DF0"), 1),
-        new Pen(Brush.Parse("#69C4E1"), 1),
-        new Pen(Brush.Parse("#E2BC7F"), 1)
-    ];
+    private static readonly string[] LanePenKeys = ["Packet-Lane1", "Packet-Lane2", "Packet-Lane3"];
 
     public static readonly StyledProperty<PacketAssemblyLayout?> AssemblyLayoutProperty =
         AvaloniaProperty.Register<PacketAssemblyGutter, PacketAssemblyLayout?>(nameof(AssemblyLayout));
@@ -51,7 +46,8 @@ public sealed class PacketAssemblyGutter : Control
         double titleY = Math.Min(Bounds.Height, 21.5);
         foreach (var line in layout.LinesAt(PacketId))
         {
-            var pen = pens[line.Lane % pens.Length];
+            var key = LanePenKeys[line.Lane % LanePenKeys.Length];
+            if (!this.TryFindResource(key, out var resource) || resource is not IPen pen) continue;
             double x = Bounds.Width - 8.5 - LaneSpacing * line.Lane;
             var joint = new Point(x, titleY);
             if (line.Above) context.DrawLine(pen, new Point(x, 0), joint);

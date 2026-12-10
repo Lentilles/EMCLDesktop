@@ -13,6 +13,7 @@
         <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
     </ItemGroup>
     <ItemGroup>
+        <Compile Include="../../EMCLDesktop/Services/ConfigurationLibrary.cs" Link="ConfigurationLibrary.cs" />
         <Compile Include="../../EMCLDesktop/Services/IdleTimeoutByteTransport.cs" Link="IdleTimeoutByteTransport.cs" />
         <ProjectReference Include="../../EMCLDesktop/EMCLDesktop.csproj" />
     </ItemGroup>

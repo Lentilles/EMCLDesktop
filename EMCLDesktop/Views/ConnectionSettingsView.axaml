@@ -6,109 +6,109 @@
     <UserControl.Styles>
         <StyleInclude Source="/Styles/CommonStyles.axaml" />
         <Style Selector="Border.settings-section">
-            <Setter Property="Background" Value="{StaticResource WorkspaceContentBackground}" />
-            <Setter Property="BorderBrush" Value="#293A52" />
-            <Setter Property="BorderThickness" Value="0,0,0,1" />
-            <Setter Property="Padding" Value="20" />
+            <Setter Property="Background" Value="{StaticResource Background-1}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Border-Subtle}" />
+            <Setter Property="BorderThickness" Value="{StaticResource BorderWidth-Bottom}" />
+            <Setter Property="Padding" Value="{StaticResource Padding-20}" />
         </Style>
         <Style Selector="ToggleButton.hdlc-link">
             <Setter Property="Width" Value="36" />
             <Setter Property="MinHeight" Value="32" />
-            <Setter Property="Padding" Value="7" />
-            <Setter Property="CornerRadius" Value="6" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Background" Value="#22344C" />
-            <Setter Property="BorderBrush" Value="#31435B" />
-            <Setter Property="Foreground" Value="#ACBED3" />
+            <Setter Property="Padding" Value="{StaticResource Padding-7}" />
+            <Setter Property="CornerRadius" Value="{StaticResource Radius-Control}" />
+            <Setter Property="BorderThickness" Value="{StaticResource BorderWidth-Thin}" />
+            <Setter Property="Background" Value="{StaticResource Background-5}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Border-Default}" />
+            <Setter Property="Foreground" Value="{StaticResource Text-Muted}" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Cursor" Value="Hand" />
         </Style>
         <Style Selector="ToggleButton.hdlc-link:checked">
-            <Setter Property="Background" Value="#214A61" />
-            <Setter Property="BorderBrush" Value="#2C81A5" />
-            <Setter Property="Foreground" Value="#69D9F4" />
+            <Setter Property="Background" Value="{StaticResource Selection}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Primary}" />
+            <Setter Property="Foreground" Value="{StaticResource Accent-Bright}" />
         </Style>
         <Style Selector="ToggleButton.hdlc-link:checked /template/ ContentPresenter#PART_ContentPresenter,
                          ToggleButton.hdlc-link:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="#214A61" />
-            <Setter Property="BorderBrush" Value="#2C81A5" />
+            <Setter Property="Background" Value="{StaticResource Selection}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Primary}" />
         </Style>
         <Style Selector="ToggleButton.hdlc-link Path">
             <Setter Property="Stroke" Value="{Binding $parent[ToggleButton].Foreground}" />
-            <Setter Property="StrokeThickness" Value="1.8" />
+            <Setter Property="StrokeThickness" Value="{StaticResource StrokeWidth-1p8}" />
         </Style>
     </UserControl.Styles>
-    <ScrollViewer HorizontalScrollBarVisibility="Disabled" Background="{StaticResource WorkspaceContentBackground}">
-        <StackPanel Spacing="0" HorizontalAlignment="Stretch">
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" Background="{StaticResource Background-1}">
+        <StackPanel Spacing="{StaticResource Space-0}" HorizontalAlignment="Stretch">
             <StackPanel>
                 <Border x:Name="ConnectionSection" Classes="settings-section">
-                    <StackPanel Spacing="16">
-                        <StackPanel Spacing="3">
+                    <StackPanel Spacing="{StaticResource Space-16}">
+                        <StackPanel Spacing="{StaticResource Space-3}">
                             <TextBlock Text="Подключение" Classes="section-title" />
-                            <TextBlock Text="Адрес прибора и параметры транспорта" Classes="muted" FontSize="12" />
+                            <TextBlock Text="Адрес прибора и параметры транспорта" Classes="muted" FontSize="{StaticResource FontSize-Label}" />
                         </StackPanel>
-                        <StackPanel Spacing="5">
+                        <StackPanel Spacing="{StaticResource Space-5}">
                             <TextBlock Text="Тип подключения" Classes="field-label" />
                             <ComboBox ItemsSource="{Binding Transports}" SelectedItem="{Binding Transport}"
                                       HorizontalAlignment="Stretch" />
                         </StackPanel>
-                        <Grid ColumnDefinitions="2*,*" ColumnSpacing="12" IsVisible="{Binding IsTcp}">
-                            <StackPanel Grid.Column="0" Spacing="5">
+                        <Grid ColumnDefinitions="2*,*" ColumnSpacing="{StaticResource Space-12}" IsVisible="{Binding IsTcp}">
+                            <StackPanel Grid.Column="0" Spacing="{StaticResource Space-5}">
                                 <TextBlock Text="IP / хост" Classes="field-label" />
                                 <TextBox Text="{Binding Host}" PlaceholderText="IP или имя хоста" />
                             </StackPanel>
-                            <StackPanel Grid.Column="1" Spacing="5">
+                            <StackPanel Grid.Column="1" Spacing="{StaticResource Space-5}">
                                 <TextBlock Text="TCP-порт" Classes="field-label" />
                                 <TextBox Text="{Binding TcpPort}" />
                             </StackPanel>
                         </Grid>
-                        <StackPanel Spacing="12" IsVisible="{Binding IsSerial}">
-                            <StackPanel Spacing="5">
+                        <StackPanel Spacing="{StaticResource Space-12}" IsVisible="{Binding IsSerial}">
+                            <StackPanel Spacing="{StaticResource Space-5}">
                                 <TextBlock Text="Serial-порт" Classes="field-label" />
-                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space-8}">
                                     <ComboBox ItemsSource="{Binding SerialPortNames}" SelectedItem="{Binding SerialPortName}"
                                               PlaceholderText="Выберите порт" HorizontalAlignment="Stretch" />
                                     <Button Grid.Column="1" Content="Обновить" Command="{Binding RefreshSerialPortsCommand}" />
                                 </Grid>
-                                <TextBlock Text="{Binding SerialPortsStatus}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding SerialPortsStatus}" Classes="muted" FontSize="{StaticResource FontSize-Label}" TextWrapping="Wrap" />
                             </StackPanel>
-                            <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
-                                <StackPanel Grid.Column="0" Spacing="5">
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource Space-12}">
+                                <StackPanel Grid.Column="0" Spacing="{StaticResource Space-5}">
                                     <TextBlock Text="BaudRate, бит/с" Classes="field-label" />
                                     <TextBox Text="{Binding SerialBaudRate}" />
                                 </StackPanel>
-                                <StackPanel Grid.Column="1" Spacing="5">
+                                <StackPanel Grid.Column="1" Spacing="{StaticResource Space-5}">
                                     <TextBlock Text="DataBits" Classes="field-label" />
                                     <ComboBox ItemsSource="{Binding SerialDataBitsOptions}" SelectedItem="{Binding SerialDataBits}"
                                               HorizontalAlignment="Stretch" />
                                 </StackPanel>
                             </Grid>
-                            <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
-                                <StackPanel Grid.Column="0" Spacing="5">
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource Space-12}">
+                                <StackPanel Grid.Column="0" Spacing="{StaticResource Space-5}">
                                     <TextBlock Text="Parity" Classes="field-label" />
                                     <ComboBox ItemsSource="{Binding SerialParities}" SelectedItem="{Binding SerialParity}"
                                               HorizontalAlignment="Stretch" />
                                 </StackPanel>
-                                <StackPanel Grid.Column="1" Spacing="5">
+                                <StackPanel Grid.Column="1" Spacing="{StaticResource Space-5}">
                                     <TextBlock Text="StopBits" Classes="field-label" />
                                     <ComboBox ItemsSource="{Binding SerialStopBitsOptions}" SelectedItem="{Binding SerialStopBits}"
                                               HorizontalAlignment="Stretch" />
                                 </StackPanel>
                             </Grid>
-                            <StackPanel Spacing="5">
+                            <StackPanel Spacing="{StaticResource Space-5}">
                                 <TextBlock Text="Handshake" Classes="field-label" />
                                 <ComboBox ItemsSource="{Binding SerialHandshakes}" SelectedItem="{Binding SerialHandshake}"
                                           HorizontalAlignment="Stretch" />
                             </StackPanel>
                             <WrapPanel>
-                                <CheckBox Content="DTR" IsChecked="{Binding SerialDtrEnable}" Margin="0,0,20,0" />
+                                <CheckBox Content="DTR" IsChecked="{Binding SerialDtrEnable}" Margin="{StaticResource Margin-0-0-20-0}" />
                                 <CheckBox Content="RTS" IsChecked="{Binding SerialRtsEnable}"
                                           IsEnabled="{Binding CanSetSerialRts}"
                                           ToolTip.Tip="При аппаратном Handshake линия RTS управляется автоматически." />
                             </WrapPanel>
                         </StackPanel>
-                        <StackPanel Spacing="5">
+                        <StackPanel Spacing="{StaticResource Space-5}">
                             <TextBlock Text="Кадрирование" Classes="field-label" />
                             <ComboBox ItemsSource="{Binding Framings}" SelectedItem="{Binding Framing}"
                                       HorizontalAlignment="Stretch" />
@@ -116,24 +116,24 @@
                     </StackPanel>
                 </Border>
                 <Border x:Name="AddressSection" Classes="settings-section">
-                    <StackPanel Spacing="16">
-                        <StackPanel Spacing="3">
+                    <StackPanel Spacing="{StaticResource Space-16}">
+                        <StackPanel Spacing="{StaticResource Space-3}">
                             <TextBlock Text="Адресация" Classes="section-title" />
                             <TextBlock Text="Адреса клиента и сервера для выбранного транспорта"
-                                       Classes="muted" FontSize="12" />
+                                       Classes="muted" FontSize="{StaticResource FontSize-Label}" />
                         </StackPanel>
-                        <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
-                            <StackPanel Grid.Column="0" Spacing="5">
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource Space-12}">
+                            <StackPanel Grid.Column="0" Spacing="{StaticResource Space-5}">
                                 <TextBlock Text="Клиент / Wrapper source" Classes="field-label" />
                                 <TextBox Text="{Binding ClientAddress}" />
                             </StackPanel>
-                            <StackPanel Grid.Column="1" Spacing="5">
+                            <StackPanel Grid.Column="1" Spacing="{StaticResource Space-5}">
                                 <TextBlock Text="Сервер / Wrapper destination" Classes="field-label" />
                                 <TextBox Text="{Binding ServerAddress}" />
                             </StackPanel>
                         </Grid>
-                        <StackPanel Spacing="10" IsVisible="{Binding IsHdlc}">
-                            <StackPanel Spacing="5">
+                        <StackPanel Spacing="{StaticResource Space-10}" IsVisible="{Binding IsHdlc}">
+                            <StackPanel Spacing="{StaticResource Space-5}">
                                 <TextBlock Text="Физический адрес HDLC" Classes="field-label" />
                                 <TextBox Text="{Binding ServerPhysicalAddress}" />
                             </StackPanel>
@@ -145,36 +145,36 @@
             </StackPanel>
 
             <Border x:Name="AssociationSection" Classes="settings-section">
-                <StackPanel Spacing="16">
-                    <StackPanel Spacing="3">
+                <StackPanel Spacing="{StaticResource Space-16}">
+                    <StackPanel Spacing="{StaticResource Space-3}">
                         <TextBlock Text="Ассоциация и доступ" Classes="section-title" />
                         <TextBlock Text="Укажите ассоциацию и способ аутентификации"
-                                   Classes="muted" FontSize="12" />
+                                   Classes="muted" FontSize="{StaticResource FontSize-Label}" />
                     </StackPanel>
-                    <Grid ColumnDefinitions="150,*,190" ColumnSpacing="12">
-                        <StackPanel Grid.Column="0" Spacing="5">
+                    <Grid ColumnDefinitions="150,*,190" ColumnSpacing="{StaticResource Space-12}">
+                        <StackPanel Grid.Column="0" Spacing="{StaticResource Space-5}">
                             <TextBlock Text="Версия Association LN" Classes="field-label" />
                             <ComboBox ItemsSource="{Binding AssociationVersions}"
                                       SelectedItem="{Binding AssociationVersion}"
                                       HorizontalAlignment="Stretch" />
                         </StackPanel>
-                        <StackPanel Grid.Column="1" Spacing="5">
+                        <StackPanel Grid.Column="1" Spacing="{StaticResource Space-5}">
                             <TextBlock Text="OBIS ассоциации" Classes="field-label" />
                             <TextBox Text="{Binding AssociationObis}" />
                         </StackPanel>
-                        <StackPanel Grid.Column="2" Spacing="5">
+                        <StackPanel Grid.Column="2" Spacing="{StaticResource Space-5}">
                             <TextBlock Text="Аутентификация" Classes="field-label" />
                             <ComboBox ItemsSource="{Binding Authentications}"
                                       SelectedItem="{Binding Authentication}"
                                       HorizontalAlignment="Stretch" />
                         </StackPanel>
                     </Grid>
-                    <Grid ColumnDefinitions="*,190" ColumnSpacing="12" IsVisible="{Binding HasPassword}">
-                        <StackPanel Grid.Column="0" Spacing="5">
+                    <Grid ColumnDefinitions="*,190" ColumnSpacing="{StaticResource Space-12}" IsVisible="{Binding HasPassword}">
+                        <StackPanel Grid.Column="0" Spacing="{StaticResource Space-5}">
                             <TextBlock Text="Пароль или имя переменной окружения" Classes="field-label" />
                             <TextBox Text="{Binding Password}" PasswordChar="●" />
                         </StackPanel>
-                        <StackPanel Grid.Column="1" Spacing="5">
+                        <StackPanel Grid.Column="1" Spacing="{StaticResource Space-5}">
                             <TextBlock Text="Формат" Classes="field-label" />
                             <ComboBox ItemsSource="{Binding PasswordFormats}"
                                       SelectedItem="{Binding PasswordFormat}"
@@ -185,66 +185,66 @@
             </Border>
 
             <Border x:Name="HighGmacSection" Classes="settings-section" IsVisible="{Binding IsHighGmac}">
-                <StackPanel Spacing="16">
-                    <StackPanel Spacing="3">
+                <StackPanel Spacing="{StaticResource Space-16}">
+                    <StackPanel Spacing="{StaticResource Space-3}">
                         <TextBlock Text="HighGMAC" Classes="section-title" />
-                        <TextBlock Text="Ключи и параметры защищённой ассоциации" Classes="muted" FontSize="12" />
+                        <TextBlock Text="Ключи и параметры защищённой ассоциации" Classes="muted" FontSize="{StaticResource FontSize-Label}" />
                     </StackPanel>
-                    <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
-                        <StackPanel Spacing="5">
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource Space-12}">
+                        <StackPanel Spacing="{StaticResource Space-5}">
                             <TextBlock Text="Ключ аутентификации, HEX" Classes="field-label" />
                             <TextBox Text="{Binding GmacAuthenticationKey}" PasswordChar="●" />
                         </StackPanel>
-                        <StackPanel Grid.Column="1" Spacing="5">
+                        <StackPanel Grid.Column="1" Spacing="{StaticResource Space-5}">
                             <TextBlock Text="Ключ шифрования, HEX" Classes="field-label" />
                             <TextBox Text="{Binding GmacBlockCipherKey}" PasswordChar="●" />
                         </StackPanel>
                     </Grid>
-                    <TextBlock Text="При сохранении конфигурации в JSON ключи записываются без шифрования." Classes="muted" FontSize="12" TextWrapping="Wrap" />
-                    <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
-                        <StackPanel Spacing="5">
+                    <TextBlock Text="При сохранении конфигурации в JSON ключи записываются без шифрования." Classes="muted" FontSize="{StaticResource FontSize-Label}" TextWrapping="Wrap" />
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource Space-12}">
+                        <StackPanel Spacing="{StaticResource Space-5}">
                             <TextBlock Text="System Title клиента, HEX" Classes="field-label" />
                             <TextBox Text="{Binding GmacClientSystemTitle}" />
                         </StackPanel>
-                        <StackPanel Grid.Column="1" Spacing="5">
+                        <StackPanel Grid.Column="1" Spacing="{StaticResource Space-5}">
                             <TextBlock Text="System Title прибора, HEX" Classes="field-label" />
                             <TextBox Text="{Binding GmacServerSystemTitle}" />
                         </StackPanel>
                     </Grid>
-                    <StackPanel Spacing="5">
+                    <StackPanel Spacing="{StaticResource Space-5}">
                         <TextBlock Text="Начальный исходящий счётчик" Classes="field-label" />
                         <TextBox Text="{Binding GmacInitialCounter}" Width="190" HorizontalAlignment="Left" />
                         <TextBlock Text="Приложение использует большее из указанного и сохранённого значения. Счётчик прибора автоматически не считывается."
-                                   Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                                   Classes="muted" FontSize="{StaticResource FontSize-Label}" TextWrapping="Wrap" />
                     </StackPanel>
                 </StackPanel>
             </Border>
 
             <Border x:Name="ExchangeSection" Classes="settings-section">
-                <StackPanel Spacing="16">
-                    <StackPanel Spacing="3">
+                <StackPanel Spacing="{StaticResource Space-16}">
+                    <StackPanel Spacing="{StaticResource Space-3}">
                         <TextBlock Text="Параметры обмена" Classes="section-title" />
                         <TextBlock Text="Ограничения соединения и возможности клиента"
-                                   Classes="muted" FontSize="12" />
+                                   Classes="muted" FontSize="{StaticResource FontSize-Label}" />
                     </StackPanel>
-                    <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
-                        <StackPanel Grid.Column="0" Spacing="5">
+                    <Grid ColumnDefinitions="*,*,*" ColumnSpacing="{StaticResource Space-12}">
+                        <StackPanel Grid.Column="0" Spacing="{StaticResource Space-5}">
                             <TextBlock Text="Открытие соединения, с" Classes="field-label" />
                             <TextBox Text="{Binding ConnectTimeoutSeconds}" />
                         </StackPanel>
-                        <StackPanel Grid.Column="1" Spacing="5">
+                        <StackPanel Grid.Column="1" Spacing="{StaticResource Space-5}">
                             <TextBlock Text="Без обмена, с" Classes="field-label" />
                             <TextBox Text="{Binding IdleTimeoutSeconds}" />
                         </StackPanel>
-                        <StackPanel Grid.Column="2" Spacing="5">
+                        <StackPanel Grid.Column="2" Spacing="{StaticResource Space-5}">
                             <TextBlock Text="Максимальный PDU" Classes="field-label" />
                             <TextBox Text="{Binding MaxReceivePduSize}" />
                         </StackPanel>
                     </Grid>
-                    <StackPanel IsVisible="{Binding IsHdlc}" Spacing="8">
+                    <StackPanel IsVisible="{Binding IsHdlc}" Spacing="{StaticResource Space-8}">
                         <CheckBox x:Name="HdlcSizesToggle" Content="Согласовывать MAX TX / MAX RX"
                                   IsChecked="{Binding UseHdlcLinkParameters, Mode=TwoWay}" />
-                        <Grid ColumnDefinitions="*,Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="5"
+                        <Grid ColumnDefinitions="*,Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="{StaticResource Space-10}" RowSpacing="{StaticResource Space-5}"
                               IsEnabled="{Binding UseHdlcLinkParameters}">
                             <TextBlock Text="MAX TX, байт" Classes="field-label" />
                             <TextBox x:Name="HdlcMaxTxInput" Grid.Row="1" Text="{Binding HdlcMaxTxBytes, Mode=TwoWay}"
@@ -265,12 +265,12 @@
                                      AutomationProperties.Name="HDLC MAX RX, байт" />
                         </Grid>
                         <TextBlock Text="TX — отправка из приложения, RX — приём. От 3 до 2030 байт, включая LLC. Окна TX/RX — по 1 кадру."
-                                   Classes="muted" FontSize="12" />
+                                   Classes="muted" FontSize="{StaticResource FontSize-Label}" />
                         <TextBlock Text="Связанные поля меняются вместе. При включении связи RX принимает значение TX."
-                                   Classes="muted" FontSize="12" />
+                                   Classes="muted" FontSize="{StaticResource FontSize-Label}" />
                     </StackPanel>
-                    <Grid ColumnDefinitions="*,*" ColumnSpacing="12" IsVisible="{Binding IsHdlc}">
-                        <StackPanel Grid.Column="0" Spacing="5">
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource Space-12}" IsVisible="{Binding IsHdlc}">
+                        <StackPanel Grid.Column="0" Spacing="{StaticResource Space-5}">
                             <TextBlock Text="Повторы неподтверждённых кадров HDLC"
                                        Classes="field-label" TextWrapping="Wrap" />
                             <NumericUpDown Value="{Binding HdlcInformationFrameRetryCount, Mode=TwoWay}"
@@ -280,21 +280,21 @@
                                            ToolTip.Tip="По умолчанию 3 попытки. 0 отключает восстановление по таймауту. Клиент опрашивает счётчик через RR и повторяет исходящий I-кадр, если счётчик всё ещё ждёт его номер."
                                            HorizontalAlignment="Stretch" />
                         </StackPanel>
-                        <StackPanel Grid.Column="1" Spacing="5">
+                        <StackPanel Grid.Column="1" Spacing="{StaticResource Space-5}">
                             <TextBlock Text="Таймаут подтверждения HDLC, с"
                                        Classes="field-label" TextWrapping="Wrap" />
                             <TextBox Text="{Binding HdlcAcknowledgementTimeoutSeconds}"
                                      ToolTip.Tip="При включённых повторах умножьте таймаут подтверждения на (число повторов + 2). Таймаут «Без обмена» должен быть больше результата." />
                         </StackPanel>
                     </Grid>
-                    <StackPanel Spacing="5">
+                    <StackPanel Spacing="{StaticResource Space-5}">
                         <TextBlock Text="KeepAlive каждые, с" Classes="field-label" />
                         <TextBox Text="{Binding KeepAliveIntervalSeconds}" Width="140"
                                  HorizontalAlignment="Left" />
                         <TextBlock Text="Во время простоя приложение коротко опрашивает Association LN. Чтение объектов не прерывается."
-                                   Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                                   Classes="muted" FontSize="{StaticResource FontSize-Label}" TextWrapping="Wrap" />
                     </StackPanel>
-                    <StackPanel Spacing="7">
+                    <StackPanel Spacing="{StaticResource Space-7}">
                         <TextBlock Text="Conformance" Classes="field-label" />
                         <Button x:Name="ConformanceToggle" Classes="secondary" Content="Выбрать / отменить все" Click="ToggleConformanceClick" HorizontalAlignment="Left" />
                         <ItemsControl ItemsSource="{Binding ConformanceOptions}">
@@ -304,12 +304,12 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:ConformanceOptionViewModel">
                                     <CheckBox Content="{Binding Name}" IsChecked="{Binding IsSelected, Mode=TwoWay}"
-                                              Margin="0,0,18,8" />
+                                              Margin="{StaticResource Margin-0-0-18-8}" />
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                         <TextBlock Text="GeneralProtection можно предложить для совместимости с УСПД. Защиту сообщений включает режим HighGMAC."
-                                   Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                                   Classes="muted" FontSize="{StaticResource FontSize-Label}" TextWrapping="Wrap" />
                     </StackPanel>
                     <CheckBox Content="Пропускать одинаковые записи object_list"
                               IsChecked="{Binding IgnoreIdenticalObjectListEntries}" />
@@ -317,20 +317,20 @@
             </Border>
 
             <Border x:Name="AdvancedSection" Classes="settings-section">
-                <StackPanel Spacing="12">
+                <StackPanel Spacing="{StaticResource Space-12}">
                     <TextBlock Text="Продвинутые настройки" Classes="section-title" />
                     <StackPanel>
                         <CheckBox Content="Высокий приоритет запросов"
                                   IsChecked="{Binding UseHighPriority}" />
                         <TextBlock Text="Устанавливает бит 0x80 и сохраняет обычную нумерацию запросов. Требует согласования PriorityManagement."
-                                   Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                                   Classes="muted" FontSize="{StaticResource FontSize-Label}" TextWrapping="Wrap" />
                     </StackPanel>
                     <StackPanel>
                         <CheckBox IsChecked="{Binding IgnoreInvokeIdValidation}">
                             <TextBlock Text="Принимать ответы с другим Invoke ID или приоритетом" TextWrapping="Wrap" />
                         </CheckBox>
                         <TextBlock Text="Включите, если счётчик возвращает другое поле Invoke-Id-And-Priority. Тип ответа, порядок блоков и подтверждение HLS продолжают проверяться."
-                                   Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                                   Classes="muted" FontSize="{StaticResource FontSize-Label}" TextWrapping="Wrap" />
                     </StackPanel>
                 </StackPanel>
             </Border>

@@ -12,27 +12,27 @@
                  ScrollViewer.VerticalScrollBarVisibility="Auto">
             <TextBox.InnerLeftContent>
                 <TextBlock Text="{Binding Format.Label, ElementName=Field}" FontWeight="SemiBold"
-                           Margin="10,8" VerticalAlignment="Top" />
+                           Margin="{StaticResource Margin-10-8}" VerticalAlignment="Top" />
             </TextBox.InnerLeftContent>
             <TextBox.InnerRightContent>
-                <Button x:Name="OpenFormatsButton" Content="▾" Click="OpenFormatsClick" Padding="10,8"
-                        VerticalAlignment="Stretch" Background="Transparent" BorderThickness="0"
+                <Button x:Name="OpenFormatsButton" Content="▾" Click="OpenFormatsClick" Padding="{StaticResource Padding-10-8}"
+                        VerticalAlignment="Stretch" Background="Transparent" BorderThickness="{StaticResource BorderWidth-None}"
                         AutomationProperties.Name="Выбрать формат значения"
                         ToolTip.Tip="Форматы и значения" />
             </TextBox.InnerRightContent>
         </TextBox>
         <Popup x:Name="FormatsPopup" PlacementTarget="{Binding #ValueBox}" Placement="Bottom"
                IsLightDismissEnabled="True">
-            <Border Background="#172438" BorderBrush="#31435B" BorderThickness="1"
-                    CornerRadius="6" Padding="4" MinWidth="300" MaxWidth="600">
+            <Border Background="{StaticResource Background-3}" BorderBrush="{StaticResource Border-Default}" BorderThickness="{StaticResource BorderWidth-Thin}"
+                    CornerRadius="{StaticResource Radius-Control}" Padding="{StaticResource Padding-4}" MinWidth="300" MaxWidth="600">
                 <ScrollViewer MaxHeight="360" HorizontalScrollBarVisibility="Disabled">
                     <ItemsControl ItemsSource="{Binding Previews, ElementName=Field}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:OctetStringPreview">
                                 <Button Click="ChooseFormatClick" HorizontalAlignment="Stretch"
-                                        HorizontalContentAlignment="Stretch" Padding="10,8"
-                                        Background="Transparent" BorderThickness="0">
-                                    <Grid ColumnDefinitions="110,*" ColumnSpacing="8">
+                                        HorizontalContentAlignment="Stretch" Padding="{StaticResource Padding-10-8}"
+                                        Background="Transparent" BorderThickness="{StaticResource BorderWidth-None}">
+                                    <Grid ColumnDefinitions="110,*" ColumnSpacing="{StaticResource Space-8}">
                                         <TextBlock Text="{Binding Format.Label}" FontWeight="SemiBold" />
                                         <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap" />
                                     </Grid>

@@ -1,0 +1,115 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using EMCLDesktop.Services;
+
+namespace EMCLDesktop.ViewModels;
+
+public partial class MainViewModel
+{
+    public ObservableCollection<string> SavedConfigurations { get; } = [];
+    [ObservableProperty] public partial string ConfigurationName { get; set; } = "";
+    [ObservableProperty] public partial string? SelectedConfiguration { get; set; }
+    [ObservableProperty] public partial bool IsTemplateEditorOpen { get; set; }
+    [ObservableProperty] public partial bool IsNewTemplate { get; set; }
+    public bool CanDeleteTemplate => IsTemplateEditorOpen && !IsNewTemplate && SelectedConfiguration is not null;
+
+    partial void OnIsTemplateEditorOpenChanged(bool value) => OnPropertyChanged(nameof(CanDeleteTemplate));
+    partial void OnIsNewTemplateChanged(bool value) => OnPropertyChanged(nameof(CanDeleteTemplate));
+    partial void OnSelectedConfigurationChanged(string? value) => OnPropertyChanged(nameof(CanDeleteTemplate));
+
+    private void RefreshSavedConfigurations()
+    {
+        var names = ConfigurationLibrary.Default.List();
+        SavedConfigurations.Clear();
+        foreach (var name in names) SavedConfigurations.Add(name);
+    }
+
+    [RelayCommand]
+    private void AddTemplate()
+    {
+        if (!CanEditConfiguration) return;
+        SelectedConfiguration = null;
+        ConfigurationName = "";
+        IsNewTemplate = true;
+        IsTemplateEditorOpen = true;
+        Status = "Новый шаблон использует текущие параметры и дерево. Укажите название и сохраните его.";
+    }
+
+    [RelayCommand]
+    private async Task SaveToLibraryAsync()
+    {
+        if (!CanEditConfiguration || !IsTemplateEditorOpen) return;
+        try
+        {
+            var name = IsNewTemplate ? ConfigurationName.Trim() : SelectedConfiguration!;
+            if (IsNewTemplate && SavedConfigurations.Contains(name, StringComparer.OrdinalIgnoreCase))
+                throw new ArgumentException("Шаблон с таким названием уже существует.");
+            using var stream = new MemoryStream();
+            await SaveConfigurationAsync(stream);
+            if (stream.Length == 0) return;
+            await ConfigurationLibrary.Default.SaveAsync(name, stream.ToArray());
+            SelectedConfiguration = null;
+            RefreshSavedConfigurations();
+            SelectedConfiguration = name;
+            ConfigurationName = name;
+            IsNewTemplate = false;
+            IsTemplateEditorOpen = true;
+            Status = $"Шаблон «{name}» сохранён.";
+        }
+        catch (Exception error) { ReportError($"Не удалось сохранить шаблон: {error.Message}"); }
+    }
+
+    public async Task<bool> OpenFromLibraryAsync(string name)
+    {
+        if (!CanEditConfiguration) return false;
+        try
+        {
+            var bytes = await ConfigurationLibrary.Default.ReadAsync(name);
+            using var stream = new MemoryStream(bytes, writable: false);
+            if (!await LoadConfigurationAsync(stream)) return false;
+            SelectedConfiguration = name;
+            ConfigurationName = name;
+            IsNewTemplate = false;
+            IsTemplateEditorOpen = true;
+            return true;
+        }
+        catch (Exception error) { ReportError($"Не удалось открыть шаблон: {error.Message}"); return false; }
+    }
+
+    public async Task<byte[]> ExportTemplatesAsync(IEnumerable<string> names) =>
+        await ConfigurationLibrary.Default.ExportAsync(names);
+
+    public async Task ImportTemplatesAsync(System.Text.Json.JsonElement bundle)
+    {
+        try
+        {
+            var (imported, skipped) = await ConfigurationLibrary.Default.ImportAsync(bundle);
+            SelectedConfiguration = null;
+            IsTemplateEditorOpen = false;
+            RefreshSavedConfigurations();
+            Status = $"Импортировано шаблонов: {imported}. Пропущено уже существующих: {skipped}.";
+        }
+        catch (Exception error)
+        {
+            try { RefreshSavedConfigurations(); } catch { /* Preserve the original import error. */ }
+            ReportError($"Не удалось импортировать шаблоны: {error.Message}");
+        }
+    }
+
+    [RelayCommand]
+    private void DeleteTemplate()
+    {
+        if (!CanEditConfiguration || !CanDeleteTemplate || SelectedConfiguration is not { } name) return;
+        try
+        {
+            ConfigurationLibrary.Default.Delete(name);
+            SelectedConfiguration = null;
+            IsTemplateEditorOpen = false;
+            ConfigurationName = "";
+            RefreshSavedConfigurations();
+            Status = $"Шаблон «{name}» удалён.";
+        }
+        catch (Exception error) { ReportError($"Не удалось удалить шаблон: {error.Message}"); }
+    }
+}

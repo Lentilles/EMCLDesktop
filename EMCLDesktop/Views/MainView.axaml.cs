@@ -7,6 +7,10 @@ using Avalonia.Platform.Storage;
 using EMCLDesktop.Services;
 using EMCLDesktop.ViewModels;
 using System.Text;
+using System.Linq;
+using System.IO;
+using System.Text.Json;
+using System.ComponentModel;
 
 namespace EMCLDesktop.Views;
 
@@ -15,6 +19,31 @@ public partial class MainView : UserControl
     public MainView()
     {
         InitializeComponent();
+        DataContextChanged += MainViewDataContextChanged;
+    }
+
+    private MainViewModel? observedViewModel;
+    private bool updatingTemplateSelection;
+
+    private void MainViewDataContextChanged(object? sender, System.EventArgs e)
+    {
+        if (observedViewModel is not null) observedViewModel.PropertyChanged -= TemplatePropertyChanged;
+        observedViewModel = DataContext as MainViewModel;
+        if (observedViewModel is not null) observedViewModel.PropertyChanged += TemplatePropertyChanged;
+    }
+
+    private void TemplatePropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(MainViewModel.SelectedConfiguration) || observedViewModel is null) return;
+        var name = observedViewModel.SelectedConfiguration;
+        if (name is not null && TemplatesList.SelectedItems?.Contains(name) == true) return;
+        updatingTemplateSelection = true;
+        try
+        {
+            TemplatesList.SelectedItems?.Clear();
+            if (name is not null) TemplatesList.SelectedItems?.Add(name);
+        }
+        finally { updatingTemplateSelection = false; }
     }
 
     private void NavigateClick(object? sender, RoutedEventArgs e)
@@ -51,6 +80,30 @@ public partial class MainView : UserControl
             viewModel.SelectedTabIndex = 3;
     }
 
+    private async void TemplateSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (updatingTemplateSelection || sender is not ListBox list || DataContext is not MainViewModel viewModel) return;
+        var selected = list.SelectedItems?.OfType<string>().ToArray() ?? [];
+        if (selected.Length != 1)
+        {
+            viewModel.IsTemplateEditorOpen = false;
+            return;
+        }
+        var name = selected[0];
+        if (name == viewModel.SelectedConfiguration && viewModel.IsTemplateEditorOpen) return;
+        if (!await viewModel.OpenFromLibraryAsync(name))
+        {
+            updatingTemplateSelection = true;
+            try
+            {
+                list.SelectedItems?.Clear();
+                if (viewModel.SelectedConfiguration is { } previous && viewModel.SavedConfigurations.Contains(previous))
+                    list.SelectedItems?.Add(previous);
+            }
+            finally { updatingTemplateSelection = false; }
+        }
+    }
+
     private async void LoadConfigurationClick(object? sender, RoutedEventArgs e) =>
         await LoadConfigurationAsync();
 
@@ -68,8 +121,20 @@ public partial class MainView : UserControl
                 FileTypeFilter = [new FilePickerFileType("JSON") { Patterns = ["*.json"] }]
             });
             if (files.Count == 0) return;
-            await using var stream = await files[0].OpenReadAsync();
-            await viewModel.LoadConfigurationAsync(stream);
+            await using var input = await files[0].OpenReadAsync();
+            using var stream = new MemoryStream();
+            await input.CopyToAsync(stream);
+            stream.Position = 0;
+            using var document = await JsonDocument.ParseAsync(stream);
+            if (document.RootElement.ValueKind == JsonValueKind.Object &&
+                document.RootElement.TryGetProperty("format", out var format) &&
+                format.ValueKind == JsonValueKind.String && format.GetString() == ConfigurationLibrary.BundleFormat)
+                await viewModel.ImportTemplatesAsync(document.RootElement);
+            else
+            {
+                stream.Position = 0;
+                await viewModel.LoadConfigurationAsync(stream);
+            }
         }
         catch (System.Exception error)
         {
@@ -78,25 +143,34 @@ public partial class MainView : UserControl
     }
 
     private async void SaveConfigurationClick(object? sender, RoutedEventArgs e) =>
-        await SaveConfigurationAsync();
+        await SaveConfigurationAsync(saveAll: false);
 
-    public async System.Threading.Tasks.Task SaveConfigurationAsync()
+    private async void SaveAllConfigurationsClick(object? sender, RoutedEventArgs e) =>
+        await SaveConfigurationAsync(saveAll: true);
+
+    private async System.Threading.Tasks.Task SaveConfigurationAsync(bool saveAll)
     {
         var storage = TopLevel.GetTopLevel(this)?.StorageProvider;
         if (storage is null || DataContext is not MainViewModel viewModel ||
             viewModel.IsBusy || viewModel.IsReading) return;
         try
         {
+            var names = saveAll ? viewModel.SavedConfigurations.ToArray() :
+                TemplatesList.SelectedItems?.OfType<string>().ToArray() ?? [];
+            var json = await viewModel.ExportTemplatesAsync(names);
             var file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
             {
-                Title = "Сохранить параметры и каталог (пароль будет записан в JSON)",
-                SuggestedFileName = "emcldesktop.json",
+                Title = "Сохранить шаблоны (пароли и ключи будут записаны в JSON)",
+                SuggestedFileName = "emcldesktop-templates.json",
                 DefaultExtension = "json",
                 FileTypeChoices = [new FilePickerFileType("JSON") { Patterns = ["*.json"] }]
             });
             if (file is null) return;
             await using var stream = await file.OpenWriteAsync();
-            await viewModel.SaveConfigurationAsync(stream);
+            if (stream.CanSeek) stream.SetLength(0);
+            await stream.WriteAsync(json);
+            await stream.FlushAsync();
+            viewModel.Status = $"Сохранено шаблонов: {names.Length}.";
         }
         catch (System.Exception error)
         {

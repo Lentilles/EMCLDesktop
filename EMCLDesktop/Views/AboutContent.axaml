@@ -4,24 +4,24 @@
     <UserControl.Styles>
         <StyleInclude Source="/Styles/CommonStyles.axaml" />
     </UserControl.Styles>
-    <Border Background="#0D1726" Padding="28" CornerRadius="8"
-            BorderBrush="#31435B" BorderThickness="1">
+    <Border Background="{StaticResource Background-1}" Padding="{StaticResource Padding-28}" CornerRadius="{StaticResource Radius-Medium}"
+            BorderBrush="{StaticResource Border-Default}" BorderThickness="{StaticResource BorderWidth-Thin}">
         <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-            <StackPanel Spacing="20">
-                <Grid ColumnDefinitions="72,*" ColumnSpacing="12">
+            <StackPanel Spacing="{StaticResource Space-20}">
+                <Grid ColumnDefinitions="72,*" ColumnSpacing="{StaticResource Space-12}">
                     <Image Source="/Assets/emcl-desktop.png" Width="72" Height="72" />
-                    <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">
-                        <TextBlock Text="EMCL Desktop" FontSize="28" FontWeight="SemiBold"
-                                   Foreground="#F4F7FC" TextWrapping="Wrap" />
-                        <TextBlock x:Name="VersionText" Foreground="#69C4E1" />
+                    <StackPanel Grid.Column="1" Spacing="{StaticResource Space-6}" VerticalAlignment="Center">
+                        <TextBlock Text="EMCL Desktop" FontSize="{StaticResource FontSize-Display}" FontWeight="SemiBold"
+                                   Foreground="{StaticResource Text-Heading}" TextWrapping="Wrap" />
+                        <TextBlock x:Name="VersionText" Foreground="{StaticResource Accent}" />
                     </StackPanel>
                 </Grid>
                 <TextBlock Text="Чтение счётчиков DLMS/COSEM, просмотр объектов и профилей, анализ пакетов и трассировка обмена."
                            Classes="muted" TextWrapping="Wrap" />
                 <TextBlock x:Name="UpdateStatusText" Classes="muted" TextWrapping="Wrap" />
-                <StackPanel Spacing="4">
-                    <TextBlock Text="© 2026 Alexey Tyapkin" Classes="muted" FontSize="12" />
-                    <TextBlock Text="Лицензия MIT" Classes="muted" FontSize="12" />
+                <StackPanel Spacing="{StaticResource Space-4}">
+                    <TextBlock Text="© 2026 Alexey Tyapkin" Classes="muted" FontSize="{StaticResource FontSize-Label}" />
+                    <TextBlock Text="Лицензия MIT" Classes="muted" FontSize="{StaticResource FontSize-Label}" />
                 </StackPanel>
                 <Button x:Name="CloseButton" Content="Закрыть" Classes="primary" IsDefault="True" IsCancel="True"
                         HorizontalAlignment="Right" Click="CloseClick" />

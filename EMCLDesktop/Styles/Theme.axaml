@@ -1,0 +1,157 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="Accent" Color="#69C4E1" />
+    <SolidColorBrush x:Key="Accent-Bright" Color="#69D9F4" />
+    <SolidColorBrush x:Key="Accent-Light" Color="#A5E8FA" />
+    <SolidColorBrush x:Key="Accent-Fill" Color="#0C9BC4" />
+    <SolidColorBrush x:Key="Accent-Hover" Color="#18AFD8" />
+    <SolidColorBrush x:Key="Accent-Pressed" Color="#087FA3" />
+    <SolidColorBrush x:Key="Primary" Color="#2C81A5" />
+    <SolidColorBrush x:Key="Primary-Hover" Color="#2C6480" />
+    <SolidColorBrush x:Key="Selection" Color="#214A61" />
+
+    <SolidColorBrush x:Key="Background-1" Color="#0D1726" />
+    <SolidColorBrush x:Key="Background-2" Color="#142033" />
+    <SolidColorBrush x:Key="Background-3" Color="#172438" />
+    <SolidColorBrush x:Key="Background-4" Color="#1C2B41" />
+    <SolidColorBrush x:Key="Background-5" Color="#22344C" />
+    <SolidColorBrush x:Key="Background-Hover" Color="#273B53" />
+    <SolidColorBrush x:Key="Background-ActionHover" Color="#304963" />
+    <SolidColorBrush x:Key="Overlay" Color="#B8000710" />
+    <SolidColorBrush x:Key="Border-Subtle" Color="#293A52" />
+    <SolidColorBrush x:Key="Border-Default" Color="#31435B" />
+    <SolidColorBrush x:Key="Border-Strong" Color="#536F8B" />
+
+    <SolidColorBrush x:Key="Text-Heading" Color="#F4F7FC" />
+    <SolidColorBrush x:Key="Text-Default" Color="#E7EFF8" />
+    <SolidColorBrush x:Key="Text-Muted" Color="#ACBED3" />
+    <SolidColorBrush x:Key="Text-OnAccent" Color="#FFFFFF" />
+
+    <SolidColorBrush x:Key="Info-Background" Color="#183C50" />
+    <SolidColorBrush x:Key="Info-Border" Color="#39738B" />
+    <SolidColorBrush x:Key="Warning" Color="#FFBC77" />
+    <SolidColorBrush x:Key="Danger" Color="#D34853" />
+    <SolidColorBrush x:Key="Danger-Hover" Color="#E65863" />
+    <SolidColorBrush x:Key="Danger-Pressed" Color="#B83743" />
+    <SolidColorBrush x:Key="Danger-Border" Color="#FF8B94" />
+    <SolidColorBrush x:Key="Danger-BorderHover" Color="#FFB3B9" />
+    <SolidColorBrush x:Key="Error-Background" Color="#622C36" />
+    <SolidColorBrush x:Key="Error-Border" Color="#F48888" />
+    <SolidColorBrush x:Key="Error-Text" Color="#FFCCC8" />
+    <SolidColorBrush x:Key="Error-Summary" Color="#FFB4A9" />
+    <SolidColorBrush x:Key="Error-Validation" Color="#FFB3BB" />
+    <SolidColorBrush x:Key="Error-Search" Color="#FF9E9E" />
+
+    <SolidColorBrush x:Key="Packet-Assembly" Color="#CA9DF0" />
+    <SolidColorBrush x:Key="Packet-AssemblyBackground" Color="#244A366B" />
+    <SolidColorBrush x:Key="Packet-AssemblySummary" Color="#E2CAFF" />
+    <SolidColorBrush x:Key="Packet-ErrorSelection" Color="#503469" />
+    <SolidColorBrush x:Key="Packet-ErrorSelectionText" Color="#F0D9FF" />
+    <SolidColorBrush x:Key="Packet-LaneGold" Color="#E2BC7F" />
+
+    <Pen x:Key="Packet-Lane1" Brush="{StaticResource Packet-Assembly}" Thickness="1" />
+    <Pen x:Key="Packet-Lane2" Brush="{StaticResource Accent}" Thickness="1" />
+    <Pen x:Key="Packet-Lane3" Brush="{StaticResource Packet-LaneGold}" Thickness="1" />
+
+    <CornerRadius x:Key="Radius-Square">0</CornerRadius>
+    <CornerRadius x:Key="Radius-3">3</CornerRadius>
+    <CornerRadius x:Key="Radius-Small">4</CornerRadius>
+    <CornerRadius x:Key="Radius-5">5</CornerRadius>
+    <CornerRadius x:Key="Radius-Control">6</CornerRadius>
+    <CornerRadius x:Key="Radius-Medium">8</CornerRadius>
+    <CornerRadius x:Key="Radius-9">9</CornerRadius>
+    <CornerRadius x:Key="Radius-Panel">12</CornerRadius>
+    <CornerRadius x:Key="Radius-18">18</CornerRadius>
+
+    <x:Double x:Key="Space-0">0</x:Double>
+    <x:Double x:Key="Space-2">2</x:Double>
+    <x:Double x:Key="Space-3">3</x:Double>
+    <x:Double x:Key="Space-4">4</x:Double>
+    <x:Double x:Key="Space-5">5</x:Double>
+    <x:Double x:Key="Space-6">6</x:Double>
+    <x:Double x:Key="Space-7">7</x:Double>
+    <x:Double x:Key="Space-8">8</x:Double>
+    <x:Double x:Key="Space-9">9</x:Double>
+    <x:Double x:Key="Space-10">10</x:Double>
+    <x:Double x:Key="Space-12">12</x:Double>
+    <x:Double x:Key="Space-16">16</x:Double>
+    <x:Double x:Key="Space-20">20</x:Double>
+
+    <Thickness x:Key="Padding-0">0</Thickness>
+    <Thickness x:Key="Padding-0-2">0,2</Thickness>
+    <Thickness x:Key="Padding-0-5-0-0">0,5,0,0</Thickness>
+    <Thickness x:Key="Padding-2-3">2,3</Thickness>
+    <Thickness x:Key="Padding-4">4</Thickness>
+    <Thickness x:Key="Padding-4-5">4,5</Thickness>
+    <Thickness x:Key="Padding-5-0">5,0</Thickness>
+    <Thickness x:Key="Padding-5-4">5,4</Thickness>
+    <Thickness x:Key="Padding-6-4">6,4</Thickness>
+    <Thickness x:Key="Padding-7">7</Thickness>
+    <Thickness x:Key="Padding-7-8-8-12">7,8,8,12</Thickness>
+    <Thickness x:Key="Padding-8">8</Thickness>
+    <Thickness x:Key="Padding-8-3">8,3</Thickness>
+    <Thickness x:Key="Padding-8-4">8,4</Thickness>
+    <Thickness x:Key="Padding-8-5">8,5</Thickness>
+    <Thickness x:Key="Padding-8-7">8,7</Thickness>
+    <Thickness x:Key="Padding-9">9</Thickness>
+    <Thickness x:Key="Padding-9-5">9,5</Thickness>
+    <Thickness x:Key="Padding-10-4">10,4</Thickness>
+    <Thickness x:Key="Padding-10-8">10,8</Thickness>
+    <Thickness x:Key="Padding-10-9">10,9</Thickness>
+    <Thickness x:Key="Padding-10-10">10,10</Thickness>
+    <Thickness x:Key="Padding-12">12</Thickness>
+    <Thickness x:Key="Padding-12-7">12,7</Thickness>
+    <Thickness x:Key="Padding-14">14</Thickness>
+    <Thickness x:Key="Padding-14-10">14,10</Thickness>
+    <Thickness x:Key="Padding-16">16</Thickness>
+    <Thickness x:Key="Padding-16-6">16,6</Thickness>
+    <Thickness x:Key="Padding-16-10">16,10</Thickness>
+    <Thickness x:Key="Padding-20">20</Thickness>
+    <Thickness x:Key="Padding-20-11">20,11</Thickness>
+    <Thickness x:Key="Padding-20-16">20,16</Thickness>
+    <Thickness x:Key="Padding-22-3">22,3</Thickness>
+    <Thickness x:Key="Padding-28">28</Thickness>
+
+    <Thickness x:Key="Margin-0">0</Thickness>
+    <Thickness x:Key="Margin-0-0-0-4">0,0,0,4</Thickness>
+    <Thickness x:Key="Margin-0-0-0-10">0,0,0,10</Thickness>
+    <Thickness x:Key="Margin-0-0-0-12">0,0,0,12</Thickness>
+    <Thickness x:Key="Margin-0-0-6-0">0,0,6,0</Thickness>
+    <Thickness x:Key="Margin-0-0-8-0">0,0,8,0</Thickness>
+    <Thickness x:Key="Margin-0-0-8-4">0,0,8,4</Thickness>
+    <Thickness x:Key="Margin-0-0-12-8">0,0,12,8</Thickness>
+    <Thickness x:Key="Margin-0-0-14-0">0,0,14,0</Thickness>
+    <Thickness x:Key="Margin-0-0-18-8">0,0,18,8</Thickness>
+    <Thickness x:Key="Margin-0-0-20-0">0,0,20,0</Thickness>
+    <Thickness x:Key="Margin-0-2-0-0">0,2,0,0</Thickness>
+    <Thickness x:Key="Margin-0-4-0-0">0,4,0,0</Thickness>
+    <Thickness x:Key="Margin-0-8-0-0">0,8,0,0</Thickness>
+    <Thickness x:Key="Margin-0-10-10-10">0,10,10,10</Thickness>
+    <Thickness x:Key="Margin-0-21-0-8">0,21,0,8</Thickness>
+    <Thickness x:Key="Margin-0-24">0,24</Thickness>
+    <Thickness x:Key="Margin-4-2">4,2</Thickness>
+    <Thickness x:Key="Margin-4-8">4,8</Thickness>
+    <Thickness x:Key="Margin-9-7">9,7</Thickness>
+    <Thickness x:Key="Margin-10-8">10,8</Thickness>
+    <Thickness x:Key="Margin-11-10-11-8">11,10,11,8</Thickness>
+
+    <Thickness x:Key="BorderWidth-None">0</Thickness>
+    <Thickness x:Key="BorderWidth-Bottom">0,0,0,1</Thickness>
+    <Thickness x:Key="BorderWidth-Right">0,0,1,0</Thickness>
+    <Thickness x:Key="BorderWidth-Top">0,1,0,0</Thickness>
+    <Thickness x:Key="BorderWidth-MenuSegment">0,1,1,1</Thickness>
+    <Thickness x:Key="BorderWidth-Thin">1</Thickness>
+    <Thickness x:Key="BorderWidth-Indicator">3,0,0,0</Thickness>
+
+    <x:Double x:Key="FontSize-Tiny">10</x:Double>
+    <x:Double x:Key="FontSize-Caption">11</x:Double>
+    <x:Double x:Key="FontSize-Label">12</x:Double>
+    <x:Double x:Key="FontSize-Body">13</x:Double>
+    <x:Double x:Key="FontSize-Subtitle">16</x:Double>
+    <x:Double x:Key="FontSize-Heading">18</x:Double>
+    <x:Double x:Key="FontSize-Title">24</x:Double>
+    <x:Double x:Key="FontSize-Display">28</x:Double>
+
+    <x:Double x:Key="StrokeWidth-1p6">1.6</x:Double>
+    <x:Double x:Key="StrokeWidth-1p8">1.8</x:Double>
+</ResourceDictionary>

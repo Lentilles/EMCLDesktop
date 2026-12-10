@@ -8,102 +8,102 @@
     <UserControl.Styles>
         <StyleInclude Source="/Styles/CommonStyles.axaml" />
         <Style Selector="Button.source.selected">
-            <Setter Property="Background" Value="#214A61" />
-            <Setter Property="BorderBrush" Value="#69C4E1" />
+            <Setter Property="Background" Value="{StaticResource Selection}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
         </Style>
         <Style Selector="Expander.analysis-input">
-            <Setter Property="Background" Value="{StaticResource WorkspaceSidebarBackground}" />
-            <Setter Property="BorderBrush" Value="#293A52" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="4" />
-            <Setter Property="Padding" Value="0" />
+            <Setter Property="Background" Value="{StaticResource Background-2}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Border-Subtle}" />
+            <Setter Property="BorderThickness" Value="{StaticResource BorderWidth-Thin}" />
+            <Setter Property="CornerRadius" Value="{StaticResource Radius-Small}" />
+            <Setter Property="Padding" Value="{StaticResource Padding-0}" />
         </Style>
         <Style Selector="Expander.analysis-input /template/ Border#ExpanderContent">
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Padding" Value="0" />
-            <Setter Property="Margin" Value="0" />
+            <Setter Property="BorderThickness" Value="{StaticResource BorderWidth-None}" />
+            <Setter Property="Padding" Value="{StaticResource Padding-0}" />
+            <Setter Property="Margin" Value="{StaticResource Margin-0}" />
         </Style>
         <Style Selector="Expander.analysis-input /template/ ToggleButton#ExpanderHeader">
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="BorderThickness" Value="{StaticResource BorderWidth-None}" />
         </Style>
         <Style Selector="TextBox.analysis-log:focus-within /template/ Border#PART_BorderElement">
-            <Setter Property="Background" Value="{StaticResource WorkspaceSidebarBackground}" />
-            <Setter Property="BorderBrush" Value="#69C4E1" />
+            <Setter Property="Background" Value="{StaticResource Background-2}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
         </Style>
         <Style Selector="TextBox.analysis-log:pointerover /template/ Border#PART_BorderElement">
-            <Setter Property="BorderBrush" Value="#69C4E1" />
+            <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
         </Style>
         <Style Selector="ToggleButton.packet-autoscroll">
-            <Setter Property="Background" Value="#22344C" />
-            <Setter Property="Foreground" Value="#ACBED3" />
-            <Setter Property="BorderBrush" Value="#31435B" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="4" />
-            <Setter Property="Padding" Value="8,5" />
-            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Background" Value="{StaticResource Background-5}" />
+            <Setter Property="Foreground" Value="{StaticResource Text-Muted}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Border-Default}" />
+            <Setter Property="BorderThickness" Value="{StaticResource BorderWidth-Thin}" />
+            <Setter Property="CornerRadius" Value="{StaticResource Radius-Small}" />
+            <Setter Property="Padding" Value="{StaticResource Padding-8-5}" />
+            <Setter Property="FontSize" Value="{StaticResource FontSize-Caption}" />
             <Setter Property="Cursor" Value="Hand" />
         </Style>
         <Style Selector="ToggleButton.packet-autoscroll:checked">
-            <Setter Property="Background" Value="#214A61" />
-            <Setter Property="Foreground" Value="#A5E8FA" />
-            <Setter Property="BorderBrush" Value="#69C4E1" />
+            <Setter Property="Background" Value="{StaticResource Selection}" />
+            <Setter Property="Foreground" Value="{StaticResource Accent-Light}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
         </Style>
         <Style Selector="ToggleButton.packet-autoscroll:checked /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="#214A61" />
-            <Setter Property="BorderBrush" Value="#69C4E1" />
+            <Setter Property="Background" Value="{StaticResource Selection}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
         </Style>
         <Style Selector="Button.scroll-to-top">
             <Setter Property="Width" Value="36" />
             <Setter Property="Height" Value="36" />
             <Setter Property="MinWidth" Value="0" />
             <Setter Property="MinHeight" Value="0" />
-            <Setter Property="Padding" Value="0" />
-            <Setter Property="CornerRadius" Value="18" />
-            <Setter Property="Background" Value="#214A61" />
-            <Setter Property="BorderBrush" Value="#69C4E1" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Foreground" Value="#F4F7FC" />
-            <Setter Property="FontSize" Value="18" />
+            <Setter Property="Padding" Value="{StaticResource Padding-0}" />
+            <Setter Property="CornerRadius" Value="{StaticResource Radius-18}" />
+            <Setter Property="Background" Value="{StaticResource Selection}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+            <Setter Property="BorderThickness" Value="{StaticResource BorderWidth-Thin}" />
+            <Setter Property="Foreground" Value="{StaticResource Text-Heading}" />
+            <Setter Property="FontSize" Value="{StaticResource FontSize-Heading}" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Cursor" Value="Hand" />
         </Style>
         <Style Selector="Button.scroll-to-top:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="#2C6480" />
+            <Setter Property="Background" Value="{StaticResource Primary-Hover}" />
         </Style>
         <Style Selector="Border.field">
-            <Setter Property="Padding" Value="6,4" />
-            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="{StaticResource Padding-6-4}" />
+            <Setter Property="BorderThickness" Value="{StaticResource BorderWidth-Thin}" />
             <Setter Property="BorderBrush" Value="Transparent" />
-            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="CornerRadius" Value="{StaticResource Radius-Small}" />
         </Style>
         <Style Selector="Border.field.highlighted">
-            <Setter Property="Background" Value="#214A61" />
-            <Setter Property="BorderBrush" Value="#69C4E1" />
+            <Setter Property="Background" Value="{StaticResource Selection}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
         </Style>
         <Style Selector="Border.field.error">
-            <Setter Property="Background" Value="#622C36" />
-            <Setter Property="BorderBrush" Value="#F48888" />
+            <Setter Property="Background" Value="{StaticResource Error-Background}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Error-Border}" />
         </Style>
         <Style Selector="Border.field.error.highlighted">
-            <Setter Property="Background" Value="#503469" />
-            <Setter Property="BorderBrush" Value="#CA9DF0" />
+            <Setter Property="Background" Value="{StaticResource Packet-ErrorSelection}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Packet-Assembly}" />
         </Style>
         <Style Selector="TreeViewItem" x:DataType="vm:InspectorFieldViewModel">
             <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
-            <Setter Property="Padding" Value="0" />
+            <Setter Property="Padding" Value="{StaticResource Padding-0}" />
         </Style>
         <Style Selector="Button.hex-byte">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderBrush" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="3" />
-            <Setter Property="Padding" Value="2,3" />
+            <Setter Property="BorderThickness" Value="{StaticResource BorderWidth-Thin}" />
+            <Setter Property="CornerRadius" Value="{StaticResource Radius-3}" />
+            <Setter Property="Padding" Value="{StaticResource Padding-2-3}" />
             <Setter Property="MinWidth" Value="26" />
             <Setter Property="MinHeight" Value="0" />
-            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontSize" Value="{StaticResource FontSize-Body}" />
             <Setter Property="FontFamily" Value="monospace" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="Template">
@@ -118,83 +118,83 @@
             </Setter>
         </Style>
         <Style Selector="Button.hex-byte.highlighted">
-            <Setter Property="Background" Value="#214A61" />
-            <Setter Property="BorderBrush" Value="#69C4E1" />
-            <Setter Property="Foreground" Value="#A5E8FA" />
+            <Setter Property="Background" Value="{StaticResource Selection}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+            <Setter Property="Foreground" Value="{StaticResource Accent-Light}" />
         </Style>
         <Style Selector="Button.hex-byte.error">
-            <Setter Property="Background" Value="#622C36" />
-            <Setter Property="BorderBrush" Value="#F48888" />
-            <Setter Property="Foreground" Value="#FFCCC8" />
+            <Setter Property="Background" Value="{StaticResource Error-Background}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Error-Border}" />
+            <Setter Property="Foreground" Value="{StaticResource Error-Text}" />
         </Style>
         <Style Selector="Button.hex-byte.error.highlighted">
-            <Setter Property="Background" Value="#503469" />
-            <Setter Property="BorderBrush" Value="#CA9DF0" />
-            <Setter Property="Foreground" Value="#F0D9FF" />
+            <Setter Property="Background" Value="{StaticResource Packet-ErrorSelection}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Packet-Assembly}" />
+            <Setter Property="Foreground" Value="{StaticResource Packet-ErrorSelectionText}" />
         </Style>
         <Style Selector="Border.assembled-packet">
-            <Setter Property="Background" Value="#244A366B" />
-            <Setter Property="BorderBrush" Value="#CA9DF0" />
+            <Setter Property="Background" Value="{StaticResource Packet-AssemblyBackground}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Packet-Assembly}" />
         </Style>
         <Style Selector="Border.assembled-packet TextBlock.packet-summary">
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
         <Style Selector="Border.assembled-packet TextBlock.packet-summary:not(.packet-error)">
-            <Setter Property="Foreground" Value="#E2CAFF" />
+            <Setter Property="Foreground" Value="{StaticResource Packet-AssemblySummary}" />
         </Style>
         <Style Selector="TextBlock.packet-error">
-            <Setter Property="Foreground" Value="#FFB4A9" />
+            <Setter Property="Foreground" Value="{StaticResource Error-Summary}" />
         </Style>
     </UserControl.Styles>
 
     <Grid ColumnDefinitions="300,Auto,1.1*,Auto,1.5*">
-        <Border Classes="workspace-sidebar" BorderThickness="0">
-            <Grid RowDefinitions="Auto,Auto,Auto,Auto,*" RowSpacing="12">
-                <TextBlock Text="Пакеты" Classes="section-title" FontSize="16" />
-                <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                    <Button Content="Подключение" Classes="secondary source" FontSize="11" Padding="8,7"
+        <Border Classes="workspace-sidebar" BorderThickness="{StaticResource BorderWidth-None}">
+            <Grid RowDefinitions="Auto,Auto,Auto,Auto,*" RowSpacing="{StaticResource Space-12}">
+                <TextBlock Text="Пакеты" Classes="section-title" FontSize="{StaticResource FontSize-Subtitle}" />
+                <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space-6}">
+                    <Button Content="Подключение" Classes="secondary source" FontSize="{StaticResource FontSize-Caption}" Padding="{StaticResource Padding-8-7}"
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                             ToolTip.Tip="Анализировать текущее подключение"
                             Classes.selected="{Binding IsLive}" Command="{Binding LiveSourceCommand}" />
-                    <Button Grid.Column="1" Content="Текст" Classes="secondary source" FontSize="11" Padding="12,7"
+                    <Button Grid.Column="1" Content="Текст" Classes="secondary source" FontSize="{StaticResource FontSize-Caption}" Padding="{StaticResource Padding-12-7}"
                             ToolTip.Tip="Анализировать текст"
                             Classes.selected="{Binding IsText}" Command="{Binding TextSourceCommand}" />
                 </Grid>
-                <Grid Grid.Row="2" IsVisible="{Binding IsText}" RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
-                    <Expander Classes="analysis-input" Header="Текст для анализа" FontSize="12"
+                <Grid Grid.Row="2" IsVisible="{Binding IsText}" RowDefinitions="Auto,Auto,Auto" RowSpacing="{StaticResource Space-8}">
+                    <Expander Classes="analysis-input" Header="Текст для анализа" FontSize="{StaticResource FontSize-Label}"
                               IsExpanded="{Binding IsInputExpanded, Mode=TwoWay}"
                               HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-                        <TextBox Classes="analysis-log" Text="{Binding InputText, Mode=TwoWay}" Margin="0" Padding="8"
-                                 Background="{StaticResource WorkspaceContentBackground}" BorderBrush="#536F8B" BorderThickness="1" CornerRadius="0" Foreground="#E7EFF8"
-                                 AcceptsReturn="True" MinHeight="90" MaxHeight="140" FontFamily="monospace" FontSize="11"
+                        <TextBox Classes="analysis-log" Text="{Binding InputText, Mode=TwoWay}" Margin="{StaticResource Margin-0}" Padding="{StaticResource Padding-8}"
+                                 Background="{StaticResource Background-1}" BorderBrush="{StaticResource Border-Strong}" BorderThickness="{StaticResource BorderWidth-Thin}" CornerRadius="{StaticResource Radius-Square}" Foreground="{StaticResource Text-Default}"
+                                 AcceptsReturn="True" MinHeight="90" MaxHeight="140" FontFamily="monospace" FontSize="{StaticResource FontSize-Caption}"
                                  TextWrapping="NoWrap" ScrollViewer.VerticalScrollBarVisibility="Auto"
                                  PlaceholderText="Вставьте лог HDLC / Wrapper / DLMS APDU" />
                     </Expander>
-                    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
-                        <Button Content="Разобрать" Classes="primary" Command="{Binding AnalyzeTextCommand}" Padding="12,7" FontSize="12" />
-                        <Button Content="Отменить" Classes="secondary" IsVisible="{Binding IsAnalyzing}" Padding="12,7" FontSize="12"
+                    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="{StaticResource Space-8}">
+                        <Button Content="Разобрать" Classes="primary" Command="{Binding AnalyzeTextCommand}" Padding="{StaticResource Padding-12-7}" FontSize="{StaticResource FontSize-Label}" />
+                        <Button Content="Отменить" Classes="secondary" IsVisible="{Binding IsAnalyzing}" Padding="{StaticResource Padding-12-7}" FontSize="{StaticResource FontSize-Label}"
                                 Command="{Binding AnalyzeTextCancelCommand}" AutomationProperties.Name="Отменить разбор лога" />
                     </StackPanel>
-                    <TextBlock Grid.Row="2" Classes="muted" FontSize="11"
+                    <TextBlock Grid.Row="2" Classes="muted" FontSize="{StaticResource FontSize-Caption}"
                                Text="Разбор выполняется локально. Текст и выбранный пакет сохраняются при смене режима." />
                 </Grid>
-                <StackPanel Grid.Row="3" Spacing="6">
-                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
-                        <TextBlock Text="Пакетов в списке" Classes="muted" FontSize="10" VerticalAlignment="Center" />
+                <StackPanel Grid.Row="3" Spacing="{StaticResource Space-6}">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{StaticResource Space-4}">
+                        <TextBlock Text="Пакетов в списке" Classes="muted" FontSize="{StaticResource FontSize-Tiny}" VerticalAlignment="Center" />
                         <ComboBox Grid.Column="1" ItemsSource="{Binding PacketLimitOptions}" SelectedItem="{Binding PacketLimit}"
-                                  Width="70" MinWidth="0" Padding="4,5" FontSize="11"
+                                  Width="70" MinWidth="0" Padding="{StaticResource Padding-4-5}" FontSize="{StaticResource FontSize-Caption}"
                                   ToolTip.Tip="В инспекторе остаются последние пакеты. При увеличении лимита ранее удалённые записи не восстанавливаются. Полная трассировка доступна до очистки."
                                   AutomationProperties.Name="Максимум пакетов в списке" />
                         <ToggleButton x:Name="AutoScrollToggle" Grid.Column="2" Classes="packet-autoscroll"
-                                      Content="↓ Автопрокрутка" Click="AutoScrollClick" Padding="4,5" FontSize="10"
+                                      Content="↓ Автопрокрутка" Click="AutoScrollClick" Padding="{StaticResource Padding-4-5}" FontSize="{StaticResource FontSize-Tiny}"
                                       ToolTip.Tip="Следить за последним пакетом" AutomationProperties.Name="Автопрокрутка к последнему пакету" />
                     </Grid>
-                    <TextBlock Text="{Binding AnalysisStatus}" Classes="muted" FontSize="11" TextWrapping="Wrap"
+                    <TextBlock Text="{Binding AnalysisStatus}" Classes="muted" FontSize="{StaticResource FontSize-Caption}" TextWrapping="Wrap"
                                IsVisible="{Binding AnalysisStatus, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}" />
                 </StackPanel>
                 <Grid Grid.Row="4">
                     <ListBox x:Name="PacketList" SelectionMode="Multiple"
-                             Background="Transparent" BorderThickness="0" MinHeight="80"
+                             Background="Transparent" BorderThickness="{StaticResource BorderWidth-None}" MinHeight="80"
                              ToolTip.Tip="Выберите первый пакет, затем нажмите на последний с Shift."
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                         <ListBox.ItemsPanel>
@@ -202,11 +202,11 @@
                         </ListBox.ItemsPanel>
                         <ListBox.Styles>
                             <Style Selector="ListBoxItem">
-                                <Setter Property="Padding" Value="0" />
+                                <Setter Property="Padding" Value="{StaticResource Padding-0}" />
                                 <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                             </Style>
                             <Style Selector="SelectableTextBlock.muted">
-                                <Setter Property="Foreground" Value="#ACBED3" />
+                                <Setter Property="Foreground" Value="{StaticResource Text-Muted}" />
                             </Style>
                         </ListBox.Styles>
                         <ListBox.ItemTemplate>
@@ -215,19 +215,19 @@
                                     <views:PacketAssemblyGutter PacketId="{Binding Packet.Id}" IsHitTestVisible="False"
                                         AssemblyLayout="{Binding $parent[views:PacketInspectorView].((vm:PacketInspectorViewModel)DataContext).AssemblyLayout}" />
                                     <Border Grid.Column="1" Classes.assembled-packet="{Binding IsAssembled}"
-                                            BorderThickness="3,0,0,0" Padding="5,4" Margin="0,10,10,10">
-                                        <StackPanel Spacing="3">
-                                            <TextBlock Text="{Binding Summary}" Classes="packet-summary" TextWrapping="Wrap" FontSize="12"
+                                            BorderThickness="{StaticResource BorderWidth-Indicator}" Padding="{StaticResource Padding-5-4}" Margin="{StaticResource Margin-0-10-10-10}">
+                                        <StackPanel Spacing="{StaticResource Space-3}">
+                                            <TextBlock Text="{Binding Summary}" Classes="packet-summary" TextWrapping="Wrap" FontSize="{StaticResource FontSize-Label}"
                                                        Classes.packet-error="{Binding HasError}" />
-                                            <TextBlock Text="{Binding Details}" Classes="muted" FontSize="11" />
+                                            <TextBlock Text="{Binding Details}" Classes="muted" FontSize="{StaticResource FontSize-Caption}" />
                                         </StackPanel>
                                     </Border>
                                 </Grid>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
-                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center"
-                                VerticalAlignment="Bottom" Margin="0,0,0,10">
+                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space-8}" HorizontalAlignment="Center"
+                                VerticalAlignment="Bottom" Margin="{StaticResource Margin-0-0-0-10}">
                         <Button x:Name="ScrollToFirstButton" Classes="scroll-to-top" Content="↑" IsVisible="False"
                                 Click="ScrollToFirstClick" PointerEntered="ScrollButtonPointerEntered"
                                 PointerExited="ScrollButtonPointerExited" ToolTip.Tip="К первому пакету в списке"
@@ -242,17 +242,17 @@
         </Border>
         <GridSplitter Grid.Column="1" Classes="workspace-divider" ResizeDirection="Columns" />
         <Border Grid.Column="2" Classes="workspace-content">
-            <Grid RowDefinitions="Auto,*" RowSpacing="8">
-                <TextBlock Text="Структура пакета" Classes="section-title" FontSize="16" />
+            <Grid RowDefinitions="Auto,*" RowSpacing="{StaticResource Space-8}">
+                <TextBlock Text="Структура пакета" Classes="section-title" FontSize="{StaticResource FontSize-Subtitle}" />
                 <TreeView x:Name="InspectorFieldsTree" Grid.Row="1" ItemsSource="{Binding Fields}" SelectedItem="{Binding SelectedField, Mode=TwoWay}"
-                          Background="Transparent" BorderThickness="0" MinHeight="100"
+                          Background="Transparent" BorderThickness="{StaticResource BorderWidth-None}" MinHeight="100"
                           ScrollViewer.HorizontalScrollBarVisibility="Auto"
                           ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.AllowAutoHide="False">
                     <TreeView.ItemTemplate>
                         <TreeDataTemplate x:DataType="vm:InspectorFieldViewModel" ItemsSource="{Binding Children}">
                             <Border Classes="field" Classes.highlighted="{Binding IsHighlighted}" Classes.error="{Binding IsError}"
                                     PointerEntered="FieldPointerEntered" PointerExited="FieldPointerExited">
-                                <TextBlock Text="{Binding Label}" TextWrapping="Wrap" FontSize="12" />
+                                <TextBlock Text="{Binding Label}" TextWrapping="Wrap" FontSize="{StaticResource FontSize-Label}" />
                             </Border>
                         </TreeDataTemplate>
                     </TreeView.ItemTemplate>
@@ -261,27 +261,27 @@
         </Border>
         <GridSplitter Grid.Column="3" Classes="workspace-divider" ResizeDirection="Columns" />
         <Border Grid.Column="4" Classes="workspace-content">
-            <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="8">
-                <StackPanel Spacing="2">
+            <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="{StaticResource Space-8}">
+                <StackPanel Spacing="{StaticResource Space-2}">
                     <TextBlock Text="{Binding PacketTitle}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding PacketOrigin}" Classes="muted" FontSize="11"
+                    <TextBlock Text="{Binding PacketOrigin}" Classes="muted" FontSize="{StaticResource FontSize-Caption}"
                                TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
-                <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                    <TextBlock Text="{Binding BytePageText}" Classes="muted" FontSize="11" VerticalAlignment="Center" />
+                <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{StaticResource Space-8}">
+                    <TextBlock Text="{Binding BytePageText}" Classes="muted" FontSize="{StaticResource FontSize-Caption}" VerticalAlignment="Center" />
                     <Button Grid.Column="1" Classes="secondary" Content="←" Command="{Binding PreviousBytePageCommand}" IsEnabled="{Binding CanPreviousPage}"
-                            ToolTip.Tip="Предыдущие 256 байт" Padding="10,4" />
+                            ToolTip.Tip="Предыдущие 256 байт" Padding="{StaticResource Padding-10-4}" />
                     <Button Grid.Column="2" Classes="secondary" Content="→" Command="{Binding NextBytePageCommand}" IsEnabled="{Binding CanNextPage}"
-                            ToolTip.Tip="Следующие 256 байт" Padding="10,4" />
+                            ToolTip.Tip="Следующие 256 байт" Padding="{StaticResource Padding-10-4}" />
                 </Grid>
-                <Grid Grid.Row="2" RowDefinitions="Auto,Auto,*" RowSpacing="8" SizeChanged="PacketContentSizeChanged">
+                <Grid Grid.Row="2" RowDefinitions="Auto,Auto,*" RowSpacing="{StaticResource Space-8}" SizeChanged="PacketContentSizeChanged">
                     <ScrollViewer x:Name="PacketBytesScroll" HorizontalScrollBarVisibility="Auto"
                                   VerticalScrollBarVisibility="Auto" AllowAutoHide="False">
                         <ItemsControl ItemsSource="{Binding ByteRows}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:InspectorByteRow">
-                                    <StackPanel Orientation="Horizontal" Spacing="10">
-                                        <TextBlock Text="{Binding Offset}" FontFamily="monospace" FontSize="12" Foreground="#ACBED3"
+                                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space-10}">
+                                        <TextBlock Text="{Binding Offset}" FontFamily="monospace" FontSize="{StaticResource FontSize-Label}" Foreground="{StaticResource Text-Muted}"
                                                    VerticalAlignment="Center" Width="52" />
                                         <ItemsControl ItemsSource="{Binding Bytes}">
                                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -302,21 +302,21 @@
                     </ScrollViewer>
                     <TextBlock Grid.Row="1" IsVisible="{Binding HasPacket}" Text="{Binding ByteHighlightText}"
                                ToolTip.Tip="{Binding ByteHighlightText}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
-                               Classes="muted" FontSize="11" />
+                               Classes="muted" FontSize="{StaticResource FontSize-Caption}" />
                     <Border Grid.Row="2" IsVisible="{Binding HasFieldPreview}"
-                            BorderBrush="{StaticResource WorkspaceDividerBrush}" BorderThickness="0,1,0,0" Padding="0,5,0,0">
+                            BorderBrush="{StaticResource Border-Default}" BorderThickness="{StaticResource BorderWidth-Top}" Padding="{StaticResource Padding-0-5-0-0}">
                         <ListBox x:Name="FieldPreviewList" ItemsSource="{Binding FieldPreview}" Background="Transparent"
-                                 BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 BorderThickness="{StaticResource BorderWidth-None}" Padding="{StaticResource Padding-0}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                  ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.AllowAutoHide="False"
                                  AutomationProperties.Name="Значения выбранного поля">
                             <ListBox.Styles>
                                 <Style Selector="ListBoxItem">
                                     <Setter Property="MinHeight" Value="0" />
-                                    <Setter Property="Padding" Value="0,2" />
+                                    <Setter Property="Padding" Value="{StaticResource Padding-0-2}" />
                                     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                                 </Style>
                                 <Style Selector="SelectableTextBlock.muted">
-                                    <Setter Property="Foreground" Value="#ACBED3" />
+                                    <Setter Property="Foreground" Value="{StaticResource Text-Muted}" />
                                 </Style>
                             </ListBox.Styles>
                             <ListBox.ItemsPanel>
@@ -325,7 +325,7 @@
                             <ListBox.ItemTemplate>
                                 <DataTemplate x:DataType="vm:InspectorFieldPreviewRow">
                                     <SelectableTextBlock Text="{Binding Text}" Margin="{Binding Indent}" Classes.muted="{Binding IsFormat}"
-                                                         FontFamily="monospace" FontSize="12" TextWrapping="Wrap" />
+                                                         FontFamily="monospace" FontSize="{StaticResource FontSize-Label}" TextWrapping="Wrap" />
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
@@ -338,17 +338,17 @@
                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:RelatedPacketViewModel">
-                                <Button Classes="secondary" Content="{Binding Title}" Click="RelatedPacketClick" Padding="8,4" Margin="0,0,6,0" FontSize="12" />
+                                <Button Classes="secondary" Content="{Binding Title}" Click="RelatedPacketClick" Padding="{StaticResource Padding-8-4}" Margin="{StaticResource Margin-0-0-6-0}" FontSize="{StaticResource FontSize-Label}" />
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </ScrollViewer>
-                <Grid Grid.Row="4" RowDefinitions="Auto,Auto" RowSpacing="6" IsVisible="{Binding HasPacket}">
-                    <TextBlock Text="Исходный текст" FontWeight="SemiBold" FontSize="12" />
+                <Grid Grid.Row="4" RowDefinitions="Auto,Auto" RowSpacing="{StaticResource Space-6}" IsVisible="{Binding HasPacket}">
+                    <TextBlock Text="Исходный текст" FontWeight="SemiBold" FontSize="{StaticResource FontSize-Label}" />
                     <TextBox Grid.Row="1" Classes="analysis-log" Text="{Binding PacketSource}" IsReadOnly="True" AcceptsReturn="True"
-                             TextWrapping="NoWrap" FontFamily="monospace" FontSize="12" MinHeight="70" MaxHeight="120"
+                             TextWrapping="NoWrap" FontFamily="monospace" FontSize="{StaticResource FontSize-Label}" MinHeight="70" MaxHeight="120"
                              ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto"
-                             Background="#0D1726" BorderBrush="#536F8B" BorderThickness="1" Foreground="#E7EFF8" Padding="8" />
+                             Background="{StaticResource Background-1}" BorderBrush="{StaticResource Border-Strong}" BorderThickness="{StaticResource BorderWidth-Thin}" Foreground="{StaticResource Text-Default}" Padding="{StaticResource Padding-8}" />
                 </Grid>
             </Grid>
         </Border>

@@ -3,7 +3,7 @@
         xmlns:views="using:EMCLDesktop.Views"
         x:Class="EMCLDesktop.Views.AboutWindow"
         Title="О программе EMCL Desktop"
-        Background="#0D1726" Width="480" SizeToContent="Height"
+        Background="{StaticResource Background-1}" Width="480" SizeToContent="Height"
         CanResize="False" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
     <views:AboutContent x:Name="ContentView" />
 </Window>
