@@ -154,4 +154,37 @@
 
     <x:Double x:Key="StrokeWidth-1p6">1.6</x:Double>
     <x:Double x:Key="StrokeWidth-1p8">1.8</x:Double>
+    <!-- Shared control metrics and brushes used by the Fluent control templates. -->
+    <StaticResource x:Key="Control-Padding" ResourceKey="Padding-10-8" />
+    <StaticResource x:Key="Control-FontSize" ResourceKey="FontSize-Body" />
+    <StaticResource x:Key="ControlCornerRadius" ResourceKey="Radius-Square" />
+    <StaticResource x:Key="ButtonBackground" ResourceKey="Background-5" />
+    <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="Background-ActionHover" />
+    <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="Selection" />
+    <StaticResource x:Key="TextControlBackground" ResourceKey="Background-1" />
+    <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="Background-2" />
+    <StaticResource x:Key="TextControlBorderBrush" ResourceKey="Border-Default" />
+    <StaticResource x:Key="TextControlBorderBrushPointerOver" ResourceKey="Border-Strong" />
+    <StaticResource x:Key="ComboBoxBackground" ResourceKey="Background-1" />
+    <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="Background-2" />
+    <StaticResource x:Key="ComboBoxBackgroundPressed" ResourceKey="Selection" />
+    <StaticResource x:Key="DatePickerButtonBackground" ResourceKey="Background-1" />
+    <StaticResource x:Key="DatePickerButtonBackgroundPointerOver" ResourceKey="Background-2" />
+    <StaticResource x:Key="DatePickerButtonBackgroundPressed" ResourceKey="Selection" />
+    <StaticResource x:Key="DatePickerButtonBorderBrush" ResourceKey="Border-Default" />
+    <StaticResource x:Key="DatePickerButtonBorderBrushPointerOver" ResourceKey="Border-Strong" />
+    <StaticResource x:Key="DatePickerButtonBorderBrushPressed" ResourceKey="Accent" />
+    <StaticResource x:Key="CheckBoxCheckBackgroundFillUnchecked" ResourceKey="Background-1" />
+    <StaticResource x:Key="CheckBoxCheckBackgroundFillUncheckedPointerOver" ResourceKey="Background-2" />
+    <StaticResource x:Key="CheckBoxCheckBackgroundFillUncheckedPressed" ResourceKey="Selection" />
+    <StaticResource x:Key="CheckBoxCheckBackgroundFillChecked" ResourceKey="Primary" />
+    <StaticResource x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" ResourceKey="Accent" />
+    <StaticResource x:Key="CheckBoxCheckBackgroundFillCheckedPressed" ResourceKey="Primary-Hover" />
+    <StaticResource x:Key="CheckBoxCheckBackgroundStrokeUnchecked" ResourceKey="Border-Default" />
+    <StaticResource x:Key="CheckBoxCheckBackgroundStrokeUncheckedPointerOver" ResourceKey="Border-Strong" />
+    <StaticResource x:Key="CheckBoxCheckBackgroundStrokeUncheckedPressed" ResourceKey="Accent" />
+    <StaticResource x:Key="TextControlBackgroundFocused" ResourceKey="Background-1" />
+    <StaticResource x:Key="TextControlBorderBrushFocused" ResourceKey="Accent" />
+    <StaticResource x:Key="TextControlForegroundFocused" ResourceKey="Text-Default" />
+    <StaticResource x:Key="ComboBoxBackgroundBorderBrushFocused" ResourceKey="Accent" />
 </ResourceDictionary>

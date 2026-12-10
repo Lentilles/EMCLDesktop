@@ -178,6 +178,22 @@ public partial class MainView : UserControl
         }
     }
 
+    private async void CopyObisClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Control { DataContext: MeterObjectViewModel obj } ||
+            DataContext is not MainViewModel viewModel ||
+            TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
+        try
+        {
+            await clipboard.SetTextAsync(obj.Obis);
+            viewModel.Status = $"OBIS {obj.Obis} скопирован.";
+        }
+        catch (System.Exception error)
+        {
+            viewModel.ReportError($"Не удалось скопировать OBIS: {error.Message}");
+        }
+    }
+
     private async void CopyStatusClick(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not MainViewModel viewModel || !viewModel.HasStatusError || string.IsNullOrEmpty(viewModel.Status) ||

@@ -7,7 +7,6 @@
         <Setter Property="BorderBrush" Value="Transparent" />
         <Setter Property="Foreground" Value="{StaticResource Text-Muted}" />
         <Setter Property="BorderThickness" Value="{StaticResource BorderWidth-Thin}" />
-        <Setter Property="CornerRadius" Value="{StaticResource Radius-Small}" />
         <Setter Property="Padding" Value="{StaticResource Padding-5-0}" />
         <Setter Property="Margin" Value="{StaticResource Margin-4-2}" />
         <Setter Property="MinWidth" Value="30" />
@@ -35,7 +34,6 @@
         <Setter Property="BorderBrush" Value="{StaticResource Accent-Bright}" />
         <Setter Property="Foreground" Value="{StaticResource Text-OnAccent}" />
         <Setter Property="BorderThickness" Value="{StaticResource BorderWidth-Thin}" />
-        <Setter Property="CornerRadius" Value="{StaticResource Radius-Medium}" />
         <Setter Property="Padding" Value="{StaticResource Padding-9}" />
         <Setter Property="Width" Value="40" />
         <Setter Property="Height" Value="40" />
@@ -134,7 +132,6 @@
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{StaticResource Text-Muted}" />
         <Setter Property="BorderThickness" Value="{StaticResource BorderWidth-None}" />
-        <Setter Property="CornerRadius" Value="{StaticResource Radius-Control}" />
         <Setter Property="Padding" Value="{StaticResource Padding-14-10}" />
         <Setter Property="Cursor" Value="Hand" />
     </Style>
@@ -169,20 +166,15 @@
     </Style>
     <Style Selector="Button.template-action">
         <Setter Property="HorizontalContentAlignment" Value="Center" />
-        <Setter Property="Padding" Value="{StaticResource Padding-10-9}" />
         <Setter Property="MinWidth" Value="0" />
-        <Setter Property="FontSize" Value="{StaticResource FontSize-Label}" />
     </Style>
     <Style Selector="Button.template-transfer">
-        <Setter Property="CornerRadius" Value="{StaticResource Radius-Square}" />
-        <Setter Property="FontSize" Value="{StaticResource FontSize-Label}" />
         <Setter Property="VerticalAlignment" Value="Stretch" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="Background" Value="{StaticResource Background-5}" />
         <Setter Property="Foreground" Value="{StaticResource Text-Default}" />
         <Setter Property="BorderBrush" Value="{StaticResource Border-Default}" />
         <Setter Property="BorderThickness" Value="{StaticResource BorderWidth-Thin}" />
-        <Setter Property="Padding" Value="{StaticResource Padding-10-10}" />
         <Setter Property="MinWidth" Value="0" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
         <Setter Property="Cursor" Value="Hand" />
@@ -193,6 +185,19 @@
     <Style Selector="Button.template-transfer:pressed /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Background" Value="{StaticResource Selection}" />
     </Style>
+    <Style Selector="Button.copy-obis">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="{StaticResource BorderWidth-None}" />
+        <Setter Property="Padding" Value="{StaticResource Padding-0}" />
+        <Setter Property="FontSize" Value="{StaticResource FontSize-Title}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{StaticResource Text-Heading}" />
+        <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.copy-obis:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{StaticResource Accent}" />
+    </Style>
     <Style Selector="Button.navigation">
         <Setter Property="HorizontalAlignment" Value="Stretch" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
@@ -200,7 +205,6 @@
         <Setter Property="Foreground" Value="{StaticResource Text-Muted}" />
         <Setter Property="BorderBrush" Value="Transparent" />
         <Setter Property="BorderThickness" Value="{StaticResource BorderWidth-Thin}" />
-        <Setter Property="CornerRadius" Value="{StaticResource Radius-Medium}" />
         <Setter Property="Padding" Value="{StaticResource Padding-9}" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="Width" Value="40" />

@@ -1,9 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="EMCLDesktop.Views.AboutContent">
-    <UserControl.Styles>
-        <StyleInclude Source="/Styles/CommonStyles.axaml" />
-    </UserControl.Styles>
     <Border Background="{StaticResource Background-1}" Padding="{StaticResource Padding-28}" CornerRadius="{StaticResource Radius-Medium}"
             BorderBrush="{StaticResource Border-Default}" BorderThickness="{StaticResource BorderWidth-Thin}">
         <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">

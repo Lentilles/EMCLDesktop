@@ -6,7 +6,6 @@
              x:Class="EMCLDesktop.Views.PacketInspectorView"
              x:DataType="vm:PacketInspectorViewModel">
     <UserControl.Styles>
-        <StyleInclude Source="/Styles/CommonStyles.axaml" />
         <Style Selector="Button.source.selected">
             <Setter Property="Background" Value="{StaticResource Selection}" />
             <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
@@ -40,7 +39,6 @@
             <Setter Property="Foreground" Value="{StaticResource Text-Muted}" />
             <Setter Property="BorderBrush" Value="{StaticResource Border-Default}" />
             <Setter Property="BorderThickness" Value="{StaticResource BorderWidth-Thin}" />
-            <Setter Property="CornerRadius" Value="{StaticResource Radius-Small}" />
             <Setter Property="Padding" Value="{StaticResource Padding-8-5}" />
             <Setter Property="FontSize" Value="{StaticResource FontSize-Caption}" />
             <Setter Property="Cursor" Value="Hand" />
@@ -60,7 +58,6 @@
             <Setter Property="MinWidth" Value="0" />
             <Setter Property="MinHeight" Value="0" />
             <Setter Property="Padding" Value="{StaticResource Padding-0}" />
-            <Setter Property="CornerRadius" Value="{StaticResource Radius-18}" />
             <Setter Property="Background" Value="{StaticResource Selection}" />
             <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
             <Setter Property="BorderThickness" Value="{StaticResource BorderWidth-Thin}" />
@@ -99,7 +96,6 @@
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="BorderThickness" Value="{StaticResource BorderWidth-Thin}" />
-            <Setter Property="CornerRadius" Value="{StaticResource Radius-3}" />
             <Setter Property="Padding" Value="{StaticResource Padding-2-3}" />
             <Setter Property="MinWidth" Value="26" />
             <Setter Property="MinHeight" Value="0" />

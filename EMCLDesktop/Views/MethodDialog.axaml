@@ -3,9 +3,6 @@
              xmlns:vm="using:EMCLDesktop.ViewModels"
              x:Class="EMCLDesktop.Views.MethodDialog"
              x:DataType="vm:MethodViewModel">
-    <UserControl.Styles>
-        <StyleInclude Source="/Styles/CommonStyles.axaml" />
-    </UserControl.Styles>
     <Border Classes="panel" Padding="{StaticResource Padding-16}">
         <Grid RowDefinitions="Auto,*,Auto" RowSpacing="{StaticResource Space-12}">
             <StackPanel Spacing="{StaticResource Space-3}">

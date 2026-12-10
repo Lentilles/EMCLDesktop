@@ -4,7 +4,6 @@
              x:Class="EMCLDesktop.Views.ConnectionSettingsView"
              x:DataType="vm:MainViewModel">
     <UserControl.Styles>
-        <StyleInclude Source="/Styles/CommonStyles.axaml" />
         <Style Selector="Border.settings-section">
             <Setter Property="Background" Value="{StaticResource Background-1}" />
             <Setter Property="BorderBrush" Value="{StaticResource Border-Subtle}" />
@@ -15,7 +14,6 @@
             <Setter Property="Width" Value="36" />
             <Setter Property="MinHeight" Value="32" />
             <Setter Property="Padding" Value="{StaticResource Padding-7}" />
-            <Setter Property="CornerRadius" Value="{StaticResource Radius-Control}" />
             <Setter Property="BorderThickness" Value="{StaticResource BorderWidth-Thin}" />
             <Setter Property="Background" Value="{StaticResource Background-5}" />
             <Setter Property="BorderBrush" Value="{StaticResource Border-Default}" />

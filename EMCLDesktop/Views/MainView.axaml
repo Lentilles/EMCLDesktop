@@ -16,7 +16,6 @@
         </DataTemplate>
     </UserControl.Resources>
     <UserControl.Styles>
-        <StyleInclude Source="/Styles/CommonStyles.axaml" />
         <StyleInclude Source="/Styles/ComponentStyles.axaml" />
     </UserControl.Styles>
 
@@ -149,8 +148,9 @@
                                     <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="{StaticResource Space-10}">
                                         <StackPanel Spacing="{StaticResource Space-6}">
                                             <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Obis}" FontSize="{StaticResource FontSize-Title}" FontWeight="SemiBold"
-                                                           Foreground="{StaticResource Text-Heading}" Margin="{StaticResource Margin-0-0-14-0}" VerticalAlignment="Center" />
+                                                <Button Classes="copy-obis" Content="{Binding Obis}" Click="CopyObisClick"
+                                                        ToolTip.Tip="Скопировать OBIS" AutomationProperties.Name="Скопировать OBIS"
+                                                        Margin="{StaticResource Margin-0-0-14-0}" VerticalAlignment="Center" />
                                                 <TextBlock Text="{Binding ClassName}" Foreground="{StaticResource Accent}"
                                                            Margin="{StaticResource Margin-0-0-14-0}" VerticalAlignment="Center" />
                                                 <TextBlock Classes="muted" FontSize="{StaticResource FontSize-Label}"

@@ -42,7 +42,6 @@
         </DataTemplate>
     </UserControl.Resources>
     <UserControl.Styles>
-        <StyleInclude Source="/Styles/CommonStyles.axaml" />
         <Style Selector="Button.dialog-action">
             <Setter Property="Width" Value="116" />
             <Setter Property="Height" Value="36" />
