@@ -116,7 +116,10 @@ public class ConfigurationCompatibilityTests
     public async Task LoadConfigurationAsync_PartialFraming_PreservesOtherFramingSettings()
     {
         // Arrange
-        await using var viewModel = new MainViewModel { Framing = "HDLC", ServerAddress = "12", UseHdlcLinkParameters = true };
+        await using var viewModel = new MainViewModel
+        {
+            Framing = "HDLC", ServerAddress = "12", UseHdlcLinkParameters = true, HdlcDmRetryDelaySeconds = "9"
+        };
         const string json = "{\"channel\":{\"framing\":{\"clientAddress\":32}}}";
 
         // Act
@@ -128,6 +131,7 @@ public class ConfigurationCompatibilityTests
         Assert.Equal("32", viewModel.ClientAddress);
         Assert.Equal("12", viewModel.ServerAddress);
         Assert.True(viewModel.UseHdlcLinkParameters);
+        Assert.Equal("9", viewModel.HdlcDmRetryDelaySeconds);
     }
 
     private static MainViewModel CreateHighGmacViewModel() => new()

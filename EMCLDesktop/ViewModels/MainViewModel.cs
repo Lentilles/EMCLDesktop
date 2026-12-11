@@ -104,6 +104,8 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
         MeterConnectionOptions.DefaultHdlcInformationFrameRetryCount;
     [ObservableProperty] public partial string HdlcAcknowledgementTimeoutSeconds { get; set; } =
         MeterConnectionOptions.DefaultHdlcAcknowledgementTimeoutSeconds.ToString(CultureInfo.InvariantCulture);
+    [ObservableProperty] public partial string HdlcDmRetryDelaySeconds { get; set; } =
+        MeterConnectionOptions.DefaultHdlcDmRetryDelaySeconds.ToString(CultureInfo.InvariantCulture);
     public HdlcRetryEditorViewModel HdlcRetryEditor { get; } = new();
     [ObservableProperty] public partial string AssociationVersion { get; set; } = "1";
     [ObservableProperty] public partial string AssociationObis { get; set; } = "0.0.40.0.0.255";
@@ -499,13 +501,13 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 "kind", "host", "tcpPort", "portName", "baudRate", "dataBits", "parity", "stopBits", "handshake",
                 "dtrEnable", "rtsEnable", "connectTimeoutSeconds", "transport", "clientWrapperPort", "serverWrapperPort",
                 "hdlcClientAddress", "hdlcServerLogicalAddress", "hdlcServerPhysicalAddress", "hdlcExtendedAddress",
-                "hdlcLinkParameters", "informationFrameRetryCount", "acknowledgementTimeoutSeconds", "retrySteps"
+                "hdlcLinkParameters", "informationFrameRetryCount", "acknowledgementTimeoutSeconds", "dmRetryDelaySeconds", "retrySteps"
             };
             var knownFramingFields = new HashSet<string>(StringComparer.Ordinal)
             {
                 "kind", "clientAddress", "serverLogicalAddress", "serverPhysicalAddress", "extendedAddress",
                 "clientPort", "serverPort", "hdlcLinkParameters", "informationFrameRetryCount", "acknowledgementTimeoutSeconds",
-                "retrySteps"
+                "dmRetryDelaySeconds", "retrySteps"
             };
             if (root.EnumerateObject().Any(p => !knownRootFields.Contains(p.Name)) ||
                 association.EnumerateObject().Any(p => !knownAssociationFields.Contains(p.Name)) ||
@@ -558,6 +560,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
             bool loadHdlcRetrySteps = !partialFraming || framingSettings.TryGetProperty("retrySteps", out _);
             HdlcLinkParameters? importedHdlcParameters = null;
             double importedHdlcAcknowledgementTimeout = MeterConnectionOptions.DefaultHdlcAcknowledgementTimeoutSeconds;
+            double importedHdlcDmRetryDelay = MeterConnectionOptions.DefaultHdlcDmRetryDelaySeconds;
             if (importedFraming == "HDLC")
             {
                 if (framingSettings.TryGetProperty("hdlcLinkParameters", out var parameters) && parameters.ValueKind != JsonValueKind.Null)
@@ -573,6 +576,9 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
                     MeterConnectionOptions.DefaultHdlcAcknowledgementTimeoutSeconds);
                 MeterConnectionOptions.ValidateHdlcRecovery(importedHdlcRetryCount,
                     importedHdlcAcknowledgementTimeout, importedIdleTimeout);
+                importedHdlcDmRetryDelay = GetDouble(framingSettings, "dmRetryDelaySeconds",
+                    MeterConnectionOptions.DefaultHdlcDmRetryDelaySeconds);
+                MeterConnectionOptions.ValidateHdlcDmRetryDelay(importedHdlcDmRetryDelay);
                 if (loadHdlcRetrySteps && framingSettings.TryGetProperty("retrySteps", out var retrySteps))
                 {
                     importedHdlcRetrySteps = retrySteps.Deserialize<HdlcRetryStep[]>(SavedConfiguration.JsonOptions);
@@ -675,6 +681,8 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
                     HdlcInformationFrameRetryCount = importedHdlcRetryCount;
                 if (!partialFraming || framingSettings.TryGetProperty("acknowledgementTimeoutSeconds", out _))
                     HdlcAcknowledgementTimeoutSeconds = importedHdlcAcknowledgementTimeout.ToString(CultureInfo.InvariantCulture);
+                if (!partialFraming || framingSettings.TryGetProperty("dmRetryDelaySeconds", out _))
+                    HdlcDmRetryDelaySeconds = importedHdlcDmRetryDelay.ToString(CultureInfo.InvariantCulture);
                 if (loadHdlcRetrySteps)
                     HdlcRetryEditor.Load(importedHdlcRetrySteps);
             }
@@ -798,6 +806,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
                         hdlcLinkParameters = options.Framing == "HDLC" ? options.HdlcParameters : null,
                         informationFrameRetryCount = options.Framing == "HDLC" ? (int?)options.HdlcInformationFrameRetryCount : null,
                         acknowledgementTimeoutSeconds = options.Framing == "HDLC" ? (double?)options.HdlcAcknowledgementTimeoutSeconds : null,
+                        dmRetryDelaySeconds = options.Framing == "HDLC" ? (double?)options.HdlcDmRetryDelaySeconds : null,
                         retrySteps = options.HdlcRetrySteps,
                         clientPort = options.ClientAddress,
                         serverPort = options.ServerAddress
@@ -1088,8 +1097,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
             }
         }
         catch (IOException error) when (attemptedOptions?.Framing == "HDLC" &&
-                                         error.Message.Contains("HDLC link establishment (DM)",
-                                             StringComparison.Ordinal))
+                                         MeterConnection.IsHdlcLinkRejected(error))
         {
             trace.Add("Ошибка установления HDLC: счётчик ответил DM");
             var physical = attemptedOptions.ServerPhysicalAddress is { } address
@@ -1250,6 +1258,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 CultureInfo.InvariantCulture, out double keepAliveInterval))
             throw new ArgumentException("Таймауты должны быть числами в секундах.");
         double hdlcAcknowledgementTimeout = MeterConnectionOptions.DefaultHdlcAcknowledgementTimeoutSeconds;
+        double hdlcDmRetryDelay = MeterConnectionOptions.DefaultHdlcDmRetryDelaySeconds;
         HdlcLinkParameters? hdlcParameters = null;
         HdlcRetryStep[]? hdlcRetrySteps = null;
         if (IsHdlc)
@@ -1271,6 +1280,10 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 throw new ArgumentException("Укажите таймаут подтверждения HDLC в секундах.");
             MeterConnectionOptions.ValidateHdlcRecovery(HdlcInformationFrameRetryCount,
                 hdlcAcknowledgementTimeout, idleTimeout);
+            if (!double.TryParse(HdlcDmRetryDelaySeconds, NumberStyles.Float,
+                    CultureInfo.InvariantCulture, out hdlcDmRetryDelay))
+                throw new ArgumentException("Укажите паузу после DM в секундах.");
+            MeterConnectionOptions.ValidateHdlcDmRetryDelay(hdlcDmRetryDelay);
             hdlcRetrySteps = HdlcRetryEditor.Capture();
             HdlcRetrySequence.Validate(hdlcRetrySteps, HdlcInformationFrameRetryCount);
         }
@@ -1290,6 +1303,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
             HdlcInformationFrameRetryCount = IsHdlc ? HdlcInformationFrameRetryCount : 0,
             HdlcParameters = hdlcParameters,
             HdlcAcknowledgementTimeoutSeconds = hdlcAcknowledgementTimeout,
+            HdlcDmRetryDelaySeconds = hdlcDmRetryDelay,
             HdlcRetrySteps = hdlcRetrySteps,
             UseFixedInvokeC1 = UseFixedInvokeC1,
             Priority = UseHighPriority ? InvokePriority.High : InvokePriority.Normal,

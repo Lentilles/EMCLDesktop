@@ -30,6 +30,7 @@ public sealed record MeterConnectionOptions(
 {
     internal const int DefaultHdlcInformationFrameRetryCount = 3;
     internal const double DefaultHdlcAcknowledgementTimeoutSeconds = 1;
+    internal const double DefaultHdlcDmRetryDelaySeconds = 5;
     internal const DlmsConformance SelectableConformance = LnAssociationOptions.SupportedConformance
         | DlmsConformance.BlockTransferWithAction | DlmsConformance.GeneralBlockTransfer
         | DlmsConformance.GeneralProtection;
@@ -37,6 +38,7 @@ public sealed record MeterConnectionOptions(
     public HighGmacSettings? HighGmac { get; init; }
     public int HdlcInformationFrameRetryCount { get; init; } = DefaultHdlcInformationFrameRetryCount;
     public double HdlcAcknowledgementTimeoutSeconds { get; init; } = DefaultHdlcAcknowledgementTimeoutSeconds;
+    public double HdlcDmRetryDelaySeconds { get; init; } = DefaultHdlcDmRetryDelaySeconds;
     public IReadOnlyList<HdlcRetryStep>? HdlcRetrySteps { get; init; }
     public HdlcLinkParameters? HdlcParameters { get; init; }
     public bool UseFixedInvokeC1 { get; init; }
@@ -52,6 +54,7 @@ public sealed record MeterConnectionOptions(
         if (Framing == "Wrapper") return new ApduFraming.Wrapper(ClientAddress, ServerAddress);
         if (Framing != "HDLC") throw new ArgumentException("Выберите Wrapper или HDLC.");
         ValidateHdlcRecovery(HdlcInformationFrameRetryCount, HdlcAcknowledgementTimeoutSeconds, RequestTimeoutSeconds);
+        ValidateHdlcDmRetryDelay(HdlcDmRetryDelaySeconds);
         HdlcRetrySequence.Validate(HdlcRetrySteps, HdlcInformationFrameRetryCount);
         _ = HdlcNegotiation.CreateSnrmInformation(HdlcParameters);
 
@@ -102,6 +105,12 @@ public sealed record MeterConnectionOptions(
         double minimumIdleTimeout = (retryCount + 2d) * acknowledgementTimeout;
         if (retryCount > 0 && !(minimumIdleTimeout < idleTimeout))
             throw new ArgumentException($"При заданном числе повторов HDLC таймаут «Без обмена» должен быть больше {minimumIdleTimeout:g} с.");
+    }
+
+    internal static void ValidateHdlcDmRetryDelay(double seconds)
+    {
+        if (!double.IsFinite(seconds) || seconds < 0 || seconds * 1000 > uint.MaxValue - 1)
+            throw new ArgumentException("Укажите допустимую неотрицательную паузу после DM в секундах.");
     }
 
     public IByteTransportFactory CreateTransportFactory()
@@ -168,6 +177,9 @@ public sealed class MeterConnection : IAsyncDisposable
         keepAliveTask = RunKeepAliveAsync();
     }
 
+    internal static bool IsHdlcLinkRejected(IOException error) =>
+        error.Message.Contains("HDLC link establishment (DM)", StringComparison.Ordinal);
+
     public static async Task<MeterConnection> OpenAsync(MeterConnectionOptions options,
         DiagnosticTrace? trace = null,
         CancellationToken cancellationToken = default)
@@ -215,11 +227,22 @@ public sealed class MeterConnection : IAsyncDisposable
             throw new ArgumentException("Для High нужен секрет длиной 16 байт.");
 
         byte? invokeOverride = options.FixedInvokeIdAndPriority;
-        var transportFactory = options.CreateTransportFactory();
-        IApduChannel channel = await ApduChannels.ConnectAsync(
-            new(new IdleTimeoutByteTransportFactory(transportFactory, idleTimeout, trace, options.Transport),
-                framing, options.Limits),
-            cancellationToken);
+        var transportFactory = new IdleTimeoutByteTransportFactory(
+            options.CreateTransportFactory(), idleTimeout, trace, options.Transport);
+        var channelSettings = new ApduChannelSettings(transportFactory, framing, options.Limits);
+        IApduChannel channel;
+        try
+        {
+            channel = await ApduChannels.ConnectAsync(channelSettings, cancellationToken);
+        }
+        catch (IOException error) when (framing is ApduFraming.Hdlc && IsHdlcLinkRejected(error) &&
+                                       !cancellationToken.IsCancellationRequested)
+        {
+            trace?.Add($"Счётчик ответил DM на SNRM. Повтор установки HDLC через {options.HdlcDmRetryDelaySeconds:g} с.");
+            await Task.Delay(TimeSpan.FromSeconds(options.HdlcDmRetryDelaySeconds), cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            channel = await ApduChannels.ConnectAsync(channelSettings, cancellationToken);
+        }
         if (trace is not null)
             channel = new TracingApduChannel(channel, trace);
         DlmsClientSession session;

@@ -1,9 +1,17 @@
+using System.Buffers;
+using System.Diagnostics;
 using System.IO.Ports;
+using System.Net;
+using System.Net.Sockets;
 using System.Text;
 using System.Text.Json.Nodes;
+using EMCL.Core.Codecs;
 using EMCLDesktop.ViewModels;
 using EMCLDesktop.Services;
 using EMCL.Framing;
+using EMCL.Framing.Hdlc.Frames;
+using EMCL.Protocol.Acse;
+using EMCL.Protocol.Apdu;
 using EMCL.Transport.Streams;
 using Xunit;
 
@@ -28,6 +36,7 @@ public class ConnectionSettingsTests
         Assert.False(vm.IsSerial, "Default transport changed");
         Assert.Equal(defaultTransport, vm.Transport);
         Assert.Equal(3, vm.HdlcInformationFrameRetryCount);
+        Assert.Equal("5", vm.HdlcDmRetryDelaySeconds);
     }
 
     [Fact]
@@ -202,6 +211,106 @@ public class ConnectionSettingsTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ToggleConnectionCommand_DmDuringHdlcSetup_RetriesOnce(bool acceptRetry)
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var cancellationToken = deadline.Token;
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        await using var vm = new MainViewModel
+        {
+            Host = IPAddress.Loopback.ToString(),
+            TcpPort = ((IPEndPoint)listener.LocalEndpoint).Port.ToString(),
+            Framing = "HDLC",
+            Authentication = "None",
+            HdlcDmRetryDelaySeconds = "0.5"
+        };
+        var hdlc = new HdlcCodec();
+        var apdu = new ApduCodec();
+
+        var connecting = vm.ToggleConnectionCommand.ExecuteAsync(null);
+        HdlcFrame firstSnrm;
+        long dmSentAt;
+        using (var first = await listener.AcceptTcpClientAsync(cancellationToken))
+        {
+            var stream = first.GetStream();
+            firstSnrm = await ReadFrameAsync(stream);
+            Assert.Equal(HdlcControl.Snrm, firstSnrm.Control);
+            dmSentAt = Stopwatch.GetTimestamp();
+            await stream.WriteAsync(hdlc.EncodeBytes(new(firstSnrm.Source, firstSnrm.Destination,
+                HdlcControl.Dm, [])), cancellationToken);
+            Assert.Equal(0, await stream.ReadAsync(new byte[1], cancellationToken));
+        }
+
+        using var second = await listener.AcceptTcpClientAsync(cancellationToken);
+        Assert.True(Stopwatch.GetElapsedTime(dmSentAt) >= TimeSpan.FromMilliseconds(450));
+        var retryStream = second.GetStream();
+        var snrm = await ReadFrameAsync(retryStream);
+        Assert.Equal(hdlc.EncodeBytes(firstSnrm), hdlc.EncodeBytes(snrm));
+        Assert.True(vm.IsConnecting);
+        await SendFrameAsync(acceptRetry ? HdlcControl.Ua : HdlcControl.Dm);
+        if (acceptRetry)
+        {
+            await ExpectApduAsync(AcseKind.Aarq);
+            var aare = AcseApdu.Aare(apdu.EncodeBytes(new InitiateResponse(null, DlmsNegotiation.Version6,
+                (uint)DlmsConformance.Get, 1024)));
+            await SendFrameAsync(0x30, aare); // N(S)=0, N(R)=1, final
+        }
+
+        await connecting.WaitAsync(cancellationToken);
+        Assert.Equal(acceptRetry, vm.IsConnected);
+        Assert.False(vm.IsConnecting);
+        var retryLog = Assert.Single(vm.GetTraceSnapshot().Split(Environment.NewLine),
+            line => line.Contains("Повтор установки HDLC"));
+        Assert.Contains($"через {0.5:g} с.", retryLog);
+        Assert.False(listener.Pending());
+        if (acceptRetry)
+        {
+            var disconnecting = vm.ToggleConnectionCommand.ExecuteAsync(null);
+            await ExpectApduAsync(AcseKind.Rlrq);
+            await SendFrameAsync(0x52, AcseApdu.Release(response: true)); // N(S)=1, N(R)=2, final
+            Assert.Equal(HdlcControl.Disc, (await ReadFrameAsync(retryStream)).Control);
+            await disconnecting.WaitAsync(cancellationToken);
+        }
+        else
+        {
+            Assert.True(vm.HasStatusError);
+            Assert.Contains("Счётчик отклонил установление HDLC (DM)", vm.Status);
+            Assert.Equal(0, await retryStream.ReadAsync(new byte[1], cancellationToken));
+        }
+
+        async Task<HdlcFrame> ReadFrameAsync(NetworkStream stream)
+        {
+            var bytes = new ArrayBufferWriter<byte>();
+            while (bytes.WrittenCount < 4096)
+            {
+                await stream.ReadExactlyAsync(bytes.GetMemory(1)[..1], cancellationToken);
+                bytes.Advance(1);
+                var decoded = hdlc.Decode(new ReadOnlySequence<byte>(bytes.WrittenMemory));
+                if (decoded.Status == DecodeStatus.Done) return decoded.Value!;
+            }
+            throw new InvalidDataException("HDLC frame exceeded test bound.");
+        }
+
+        async Task ExpectApduAsync(AcseKind expected)
+        {
+            var frame = await ReadFrameAsync(retryStream);
+            Assert.True(frame.IsInformation);
+            var decoded = apdu.Decode(new ReadOnlySequence<byte>(frame.Information.AsMemory()[3..]));
+            Assert.Equal(expected, Assert.IsType<AcseApdu>(decoded.Value).Kind);
+        }
+
+        Task SendFrameAsync(byte control, AcseApdu? message = null)
+        {
+            var frame = new HdlcFrame(snrm.Source, snrm.Destination, control,
+                message is null ? [] : [0xE6, 0xE7, 0, .. apdu.EncodeBytes(message)]);
+            return retryStream.WriteAsync(hdlc.EncodeBytes(frame).AsMemory(), cancellationToken).AsTask();
+        }
+    }
+
+    [Theory]
     [InlineData("128", "17")]
     [InlineData("1", "128")]
     [InlineData("128", "")]
@@ -297,6 +406,7 @@ public class ConnectionSettingsTests
         var savedHdlc = savedSerial["channel"]!["framing"]!;
         Assert.Equal(1, savedHdlc["informationFrameRetryCount"]!.GetValue<int>());
         Assert.Equal(0.75, savedHdlc["acknowledgementTimeoutSeconds"]!.GetValue<double>());
+        Assert.Equal(8.5, savedHdlc["dmRetryDelaySeconds"]!.GetValue<double>());
     }
 
     [Theory]
@@ -324,6 +434,7 @@ public class ConnectionSettingsTests
             "Serial JSON round trip lost settings: " + restored.Status);
         Assert.Equal(retryCount, restored.HdlcInformationFrameRetryCount);
         Assert.Equal("0.75", restored.HdlcAcknowledgementTimeoutSeconds);
+        Assert.Equal("8.5", restored.HdlcDmRetryDelaySeconds);
         Assert.False(restored.UseFixedInvokeC1, "Disabled fixed 0xC1 setting did not round trip");
         Assert.Equal("High", restored.Authentication);
         Assert.True(restored.UseHighPriority, "High request priority or Invoke ID compatibility setting did not round trip");
@@ -475,7 +586,8 @@ public class ConnectionSettingsTests
             TcpPort = "4059",
             Framing = "Wrapper",
             ServerPhysicalAddress = "unused",
-            HdlcAcknowledgementTimeoutSeconds = "unused"
+            HdlcAcknowledgementTimeoutSeconds = "unused",
+            HdlcDmRetryDelaySeconds = "unused"
         };
         await using var tcpJson = new MemoryStream();
 
@@ -490,6 +602,7 @@ public class ConnectionSettingsTests
         var savedWrapper = savedTcp["channel"]!["framing"]!;
         Assert.Null(savedWrapper["informationFrameRetryCount"]);
         Assert.Null(savedWrapper["acknowledgementTimeoutSeconds"]);
+        Assert.Null(savedWrapper["dmRetryDelaySeconds"]);
     }
 
     [Fact]
@@ -529,7 +642,7 @@ public class ConnectionSettingsTests
             ServerPhysicalAddress = "unused",
             HdlcAcknowledgementTimeoutSeconds = "unused"
         };
-        await using var restored = new MainViewModel();
+        await using var restored = new MainViewModel { HdlcDmRetryDelaySeconds = "12" };
         var savedTcp = await SaveAsync(vm);
         var legacy = new JsonObject
         {
@@ -545,6 +658,21 @@ public class ConnectionSettingsTests
             "Legacy TCP configuration did not load: " + restored.Status);
         Assert.Equal(0, restored.HdlcInformationFrameRetryCount);
         Assert.Equal("1", restored.HdlcAcknowledgementTimeoutSeconds);
+        Assert.Equal("5", restored.HdlcDmRetryDelaySeconds);
+    }
+
+    [Theory]
+    [InlineData("-1")]
+    [InlineData("NaN")]
+    [InlineData("1e12")]
+    public async Task SaveConfigurationAsync_InvalidDmRetryDelay_ThrowsArgumentException(string delay)
+    {
+        await using var vm = CreateSerialViewModel();
+        vm.HdlcDmRetryDelaySeconds = delay;
+
+        var exception = await Assert.ThrowsAsync<ArgumentException>(() => SaveAsync(vm));
+
+        Assert.Contains("паузу после DM", exception.Message);
     }
 
     [Fact]
@@ -588,6 +716,7 @@ public class ConnectionSettingsTests
         SerialRtsEnable = true,
         HdlcInformationFrameRetryCount = 1,
         HdlcAcknowledgementTimeoutSeconds = "0.75",
+        HdlcDmRetryDelaySeconds = "8.5",
         Authentication = "High",
         UseHighPriority = true,
         IgnoreInvokeIdValidation = true

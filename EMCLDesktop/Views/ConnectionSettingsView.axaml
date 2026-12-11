@@ -267,6 +267,12 @@
                         <TextBlock Text="Связанные поля меняются вместе. При включении связи RX принимает значение TX."
                                    Classes="muted" FontSize="{StaticResource FontSize-Label}" />
                     </StackPanel>
+                    <StackPanel IsVisible="{Binding IsHdlc}" Spacing="{StaticResource Space-5}">
+                        <TextBlock Text="Пауза перед повтором после DM, с" Classes="field-label" TextWrapping="Wrap" />
+                        <TextBox Text="{Binding HdlcDmRetryDelaySeconds}"
+                                 AutomationProperties.Name="Пауза перед повтором после DM, с"
+                                 ToolTip.Tip="После ответа DM на SNRM приложение повторяет подключение один раз. При значении 0 повтор выполняется сразу." />
+                    </StackPanel>
                     <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource Space-12}" IsVisible="{Binding IsHdlc}">
                         <StackPanel Grid.Column="0" Spacing="{StaticResource Space-5}">
                             <TextBlock Text="Повторы неподтверждённых кадров HDLC"
