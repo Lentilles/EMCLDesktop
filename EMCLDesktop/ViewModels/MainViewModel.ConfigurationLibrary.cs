@@ -7,7 +7,7 @@ namespace EMCLDesktop.ViewModels;
 
 public partial class MainViewModel
 {
-    public ObservableCollection<string> SavedConfigurations { get; } = [];
+    public ObservableCollection<string> SavedConfigurations { get; }
     [ObservableProperty] public partial string ConfigurationName { get; set; } = "";
     [ObservableProperty] public partial string? SelectedConfiguration { get; set; }
     [ObservableProperty] public partial bool IsTemplateEditorOpen { get; set; }
@@ -21,14 +21,26 @@ public partial class MainViewModel
     private void RefreshSavedConfigurations()
     {
         var names = ConfigurationLibrary.Default.List();
-        SavedConfigurations.Clear();
-        foreach (var name in names) SavedConfigurations.Add(name);
+        var currentNames = names.ToHashSet(StringComparer.Ordinal);
+        for (int i = SavedConfigurations.Count - 1; i >= 0; i--)
+            if (!currentNames.Contains(SavedConfigurations[i])) SavedConfigurations.RemoveAt(i);
+        for (int i = 0; i < names.Count; i++)
+        {
+            int currentIndex = SavedConfigurations.IndexOf(names[i]);
+            if (currentIndex < 0) SavedConfigurations.Insert(i, names[i]);
+            else if (currentIndex != i) SavedConfigurations.Move(currentIndex, i);
+        }
     }
 
-    [RelayCommand]
-    private void AddTemplate()
+    internal void RefreshTemplates()
     {
-        if (!CanEditConfiguration) return;
+        try { RefreshSavedConfigurations(); }
+        catch (Exception error) { ReportError($"Не удалось загрузить список конфигураций: {error.Message}"); }
+    }
+
+    internal void BeginTemplate()
+    {
+        if (!CanEditConnectionSettings) return;
         SelectedConfiguration = null;
         ConfigurationName = "";
         IsNewTemplate = true;

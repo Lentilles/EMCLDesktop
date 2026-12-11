@@ -16,7 +16,7 @@
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{StaticResource Space-16}">
                 <TextBlock Text="Новая версия загружена. Приложение перезапустится для установки обновления."
                            Foreground="{StaticResource Text-Heading}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                <Button x:Name="ApplyUpdateButton" Grid.Column="1" IsEnabled="{ReflectionBinding CanEditConfiguration}" Content="Обновить" Click="ApplyUpdateClick"
+                <Button x:Name="ApplyUpdateButton" Grid.Column="1" IsEnabled="{ReflectionBinding CanApplyUpdate}" Content="Обновить" Click="ApplyUpdateClick"
                         VerticalAlignment="Center" />
                 <Button Grid.Column="2" Content="✕" Click="DismissUpdateNoticeClick"
                         ToolTip.Tip="Скрыть уведомление" AutomationProperties.Name="Скрыть уведомление"

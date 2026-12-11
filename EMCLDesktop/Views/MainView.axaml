@@ -4,6 +4,7 @@
              xmlns:vm="using:EMCLDesktop.ViewModels"
              xmlns:views="using:EMCLDesktop.Views"
              x:Class="EMCLDesktop.Views.MainView"
+             x:Name="MainContentView"
              x:DataType="vm:MainViewModel">
     <UserControl.Resources>
         <DataTemplate x:Key="TreeReadProgressTemplate" x:DataType="vm:MainViewModel">
@@ -22,7 +23,7 @@
     <Grid>
     <Grid x:Name="Workspace" ColumnDefinitions="56,*" RowDefinitions="*,Auto" Background="{StaticResource Background-1}">
         <Border Grid.RowSpan="2" Background="{StaticResource Background-4}" BorderBrush="{StaticResource Border-Default}" BorderThickness="{StaticResource BorderWidth-Right}" Padding="{StaticResource Padding-7-8-8-12}">
-            <Grid RowDefinitions="Auto,*,Auto">
+            <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="{StaticResource Space-4}">
                 <StackPanel Spacing="{StaticResource Space-4}">
                     <Button Classes="navigation sidebar-icon" Classes.selected="{Binding IsObjectsTab}" Tag="0" Click="NavigateClick"
                             ToolTip.Tip="Объекты" ToolTip.Placement="Right" AutomationProperties.Name="Объекты">
@@ -36,20 +37,51 @@
                             ToolTip.Tip="Трассировка" ToolTip.Placement="Right" AutomationProperties.Name="Трассировка">
                         <Path Data="M 1,13 H 6 L 10,3 L 14,23 L 18,13 H 24" />
                     </Button>
-                    <Border Height="1" Background="{StaticResource Border-Subtle}" Margin="{StaticResource Margin-4-8}" />
+                </StackPanel>
+                <Border Grid.Row="1" Height="1" Background="{StaticResource Border-Subtle}" Margin="{StaticResource Margin-4-8}" />
+                <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled"
+                              VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Активные подключения">
+                    <ItemsControl ItemsSource="{Binding #MainContentView.Connections.ActiveConnections}" VerticalAlignment="Top">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><StackPanel Spacing="{StaticResource Space-4}" /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ActiveConnectionViewModel">
+                                <Button Classes="navigation connection-tile" Classes.selected="{Binding IsSelected}"
+                                        Click="SelectConnectionClick" ToolTip.Tip="{Binding Description}" ToolTip.Placement="Right"
+                                        AutomationProperties.Name="{Binding Description}">
+                                    <Grid RowDefinitions="Auto,4">
+                                        <TextBlock Text="{Binding Initials}" />
+                                        <Ellipse Grid.Row="1" Width="4" Height="4" HorizontalAlignment="Center"
+                                                 Fill="{Binding $parent[Button].Foreground}" IsVisible="{Binding IsConnecting}" />
+                                    </Grid>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+                <Border Grid.Row="3" Height="1" Background="{StaticResource Border-Subtle}" Margin="{StaticResource Margin-4-8}" />
+                <StackPanel Grid.Row="4" Spacing="{StaticResource Space-4}">
+                    <Button Classes="navigation sidebar-icon" Click="NewConnectionClick"
+                            ToolTip.Tip="Новое подключение" ToolTip.Placement="Right" AutomationProperties.Name="Новое подключение">
+                        <Path Data="M 12,3 V 21 M 3,12 H 21" />
+                    </Button>
                     <Button Classes="navigation sidebar-icon" Classes.selected="{Binding IsConnectionSettingsTab}" Tag="3" Click="NavigateClick"
                             ToolTip.Tip="Параметры подключения" ToolTip.Placement="Right" AutomationProperties.Name="Параметры подключения">
                         <Path Data="M 1,5 H 6 M 10,5 H 23 M 1,12 H 14 M 18,12 H 23 M 1,19 H 4 M 8,19 H 23 M 6,2 H 10 V 8 H 6 Z M 14,9 H 18 V 15 H 14 Z M 4,16 H 8 V 22 H 4 Z" />
                     </Button>
-                </StackPanel>
-                <StackPanel Grid.Row="2" Spacing="{StaticResource Space-8}">
-                    <Button Classes="navigation sidebar-icon" IsVisible="{Binding IsOperationInProgress}"
+                    <Button Classes="navigation sidebar-icon" Classes.selected="{Binding IsApplicationSettingsTab}" Tag="4" Click="NavigateClick"
+                            ToolTip.Tip="Настройки" ToolTip.Placement="Right" AutomationProperties.Name="Настройки">
+                        <Path Data="M 12,3 A 9,9 0 1 1 12,21 A 9,9 0 1 1 12,3 M 12,8 A 4,4 0 1 1 12,16 A 4,4 0 1 1 12,8 M 12,0 V 3 M 12,21 V 24 M 0,12 H 3 M 21,12 H 24 M 3.5,3.5 L 5.6,5.6 M 18.4,18.4 L 20.5,20.5 M 20.5,3.5 L 18.4,5.6 M 5.6,18.4 L 3.5,20.5" />
+                    </Button>
+                    <Button Classes="navigation sidebar-icon cancel-action"
                             Command="{Binding CancelOperationCommand}" ToolTip.Tip="{Binding CancelOperationText}"
                             ToolTip.Placement="Right" AutomationProperties.Name="{Binding CancelOperationText}">
                         <Path Data="M 4,4 L 20,20 M 20,4 L 4,20" />
                     </Button>
                     <Button Classes="connection-action sidebar-icon" Classes.connected="{Binding IsConnected}"
-                            IsVisible="{Binding !IsConnecting}" Command="{Binding ToggleConnectionCommand}"
+                            Command="{Binding ToggleConnectionCommand}"
+                            IsEnabled="{Binding !#MainContentView.Connections.IsTemplateSelectionPending}"
                             ToolTip.Tip="{Binding ConnectionActionText}" ToolTip.Placement="Right"
                             AutomationProperties.Name="{Binding ConnectionActionText}">
                         <Viewbox Width="20" Height="20">
@@ -486,7 +518,15 @@
                     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Spacing="{StaticResource Space-16}">
                         <TextBlock Text="Параметры подключения" Classes="section-title" TextWrapping="Wrap" />
-                        <TextBlock Text="Изменения применяются к следующему подключению." Classes="muted" FontSize="{StaticResource FontSize-Label}" />
+                        <TextBlock Text="Для подключения к другому счётчику нажмите «+» или выберите его шаблон."
+                                   Classes="muted" FontSize="{StaticResource FontSize-Label}" TextWrapping="Wrap">
+                            <TextBlock.IsVisible>
+                                <MultiBinding Converter="{x:Static converters:BoolConverters.Or}">
+                                    <Binding Path="IsConnected" />
+                                    <Binding Path="IsConnecting" />
+                                </MultiBinding>
+                            </TextBlock.IsVisible>
+                        </TextBlock>
                         <StackPanel Spacing="{StaticResource Space-4}">
                             <Button Classes="settings-navigation" Content="Подключение" Tag="Connection" Click="SettingsNavigationClick" HorizontalAlignment="Stretch" />
                             <Button Classes="settings-navigation" Content="Адресация" Tag="Address" Click="SettingsNavigationClick" HorizontalAlignment="Stretch" />
@@ -499,17 +539,25 @@
                         <StackPanel Spacing="{StaticResource Space-10}">
                             <TextBlock Text="Шаблоны" Classes="section-title" />
                             <StackPanel Spacing="{StaticResource Space-2}">
-                                <ListBox x:Name="TemplatesList" Classes="template-list" ItemsSource="{Binding SavedConfigurations}"
+                                <ListBox x:Name="TemplatesList" Classes="template-list"
+                                         ItemsSource="{Binding #MainContentView.Connections.SavedConfigurations}"
                                          SelectionMode="Multiple" MaxHeight="220" ScrollViewer.VerticalScrollBarVisibility="Auto"
                                          ToolTip.Tip="Удерживайте ⌘ или Ctrl, чтобы выбрать несколько шаблонов."
-                                         SelectionChanged="TemplateSelectionChanged" IsEnabled="{Binding CanEditConfiguration}">
+                                         SelectionChanged="TemplateSelectionChanged">
                                     <ListBox.ItemTemplate>
                                         <DataTemplate x:DataType="x:String">
                                             <TextBlock Text="{Binding}" TextWrapping="Wrap" />
                                         </DataTemplate>
                                     </ListBox.ItemTemplate>
                                 </ListBox>
-                                <Button Classes="settings-navigation" Content="Добавить шаблон" Command="{Binding AddTemplateCommand}"
+                                <Button x:Name="ConnectSelectedTemplatesButton" Classes="primary template-action"
+                                        IsVisible="{Binding $self.Content, Converter={x:Static converters:ObjectConverters.IsNotNull}, FallbackValue=False}"
+                                        HorizontalAlignment="Stretch" Click="ConnectSelectedTemplatesClick" />
+                                <TextBlock x:Name="BatchConnectionStatus" Classes="muted" TextWrapping="Wrap"
+                                           FontSize="{StaticResource FontSize-Caption}"
+                                           IsVisible="{Binding #BatchConnectionStatus.Text, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}" />
+                                <Button Classes="settings-navigation" Content="Добавить шаблон"
+                                        Command="{Binding #MainContentView.Connections.AddTemplateCommand}"
                                         IsEnabled="{Binding CanEditConfiguration}" />
                             </StackPanel>
                             <StackPanel Spacing="{StaticResource Space-8}" IsVisible="{Binding IsTemplateEditorOpen}">
@@ -548,7 +596,49 @@
                     </StackPanel>
                     </ScrollViewer>
                 </Border>
-                <views:ConnectionSettingsView x:Name="ConnectionSettings" Grid.Column="1" IsEnabled="{Binding CanEditConfiguration}" />
+                <views:ConnectionSettingsView x:Name="ConnectionSettings" Grid.Column="1">
+                    <views:ConnectionSettingsView.IsEnabled>
+                        <MultiBinding Converter="{x:Static converters:BoolConverters.And}">
+                            <Binding Path="CanEditConnectionSettings" />
+                            <Binding Path="!#MainContentView.Connections.IsTemplateSelectionPending" />
+                        </MultiBinding>
+                    </views:ConnectionSettingsView.IsEnabled>
+                </views:ConnectionSettingsView>
+            </Grid>
+            <Grid IsVisible="{Binding IsApplicationSettingsTab}" ColumnDefinitions="300,*">
+                <Border Classes="workspace-sidebar">
+                    <StackPanel Spacing="{StaticResource Space-16}">
+                        <TextBlock Text="Настройки" Classes="section-title" />
+                        <Button Classes="settings-navigation" Content="Общие" Tag="General" HorizontalAlignment="Stretch"
+                                Click="ApplicationSettingsNavigationClick" />
+                        <Button Classes="settings-navigation" Content="Обновления" Tag="Updates" HorizontalAlignment="Stretch"
+                                Click="ApplicationSettingsNavigationClick" />
+                    </StackPanel>
+                </Border>
+                <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled" Background="{StaticResource Background-1}">
+                    <StackPanel>
+                        <Border x:Name="GeneralSettingsSection" Background="{StaticResource Background-1}"
+                                BorderBrush="{StaticResource Border-Subtle}" BorderThickness="{StaticResource BorderWidth-Bottom}"
+                                Padding="{StaticResource Padding-20}">
+                            <StackPanel Spacing="{StaticResource Space-3}">
+                                <TextBlock Text="Общие" Classes="section-title" />
+                                <TextBlock Text="Настройки приложения появятся здесь." Classes="muted"
+                                           FontSize="{StaticResource FontSize-Label}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+                        <Border x:Name="UpdateSettingsSection" Background="{StaticResource Background-1}"
+                                BorderBrush="{StaticResource Border-Subtle}" BorderThickness="{StaticResource BorderWidth-Bottom}"
+                                Padding="{StaticResource Padding-20}">
+                            <StackPanel Spacing="{StaticResource Space-8}">
+                                <TextBlock Text="Обновления" Classes="section-title" />
+                                <TextBlock x:Name="UpdateStatusText" Classes="muted" FontSize="{StaticResource FontSize-Label}"
+                                           TextWrapping="Wrap" />
+                                <Button x:Name="CheckForUpdatesButton" Classes="primary" Content="Проверить обновления"
+                                        HorizontalAlignment="Left" Click="CheckForUpdatesClick" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
             </Grid>
         </Grid>
         <Border Grid.Column="1" Grid.Row="1" Padding="{StaticResource Padding-16-6}" Background="{StaticResource Background-1}"

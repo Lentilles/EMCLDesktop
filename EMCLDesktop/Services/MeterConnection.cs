@@ -37,6 +37,7 @@ public sealed record MeterConnectionOptions(
     public HighGmacSettings? HighGmac { get; init; }
     public int HdlcInformationFrameRetryCount { get; init; } = DefaultHdlcInformationFrameRetryCount;
     public double HdlcAcknowledgementTimeoutSeconds { get; init; } = DefaultHdlcAcknowledgementTimeoutSeconds;
+    public IReadOnlyList<HdlcRetryStep>? HdlcRetrySteps { get; init; }
     public HdlcLinkParameters? HdlcParameters { get; init; }
     public bool UseFixedInvokeC1 { get; init; }
     public InvokePriority Priority { get; init; } = InvokePriority.Normal;
@@ -51,6 +52,7 @@ public sealed record MeterConnectionOptions(
         if (Framing == "Wrapper") return new ApduFraming.Wrapper(ClientAddress, ServerAddress);
         if (Framing != "HDLC") throw new ArgumentException("Выберите Wrapper или HDLC.");
         ValidateHdlcRecovery(HdlcInformationFrameRetryCount, HdlcAcknowledgementTimeoutSeconds, RequestTimeoutSeconds);
+        HdlcRetrySequence.Validate(HdlcRetrySteps, HdlcInformationFrameRetryCount);
         _ = HdlcNegotiation.CreateSnrmInformation(HdlcParameters);
 
         var clientAddress = HdlcAddress.Client(checked((byte)ClientAddress));
@@ -69,6 +71,7 @@ public sealed record MeterConnectionOptions(
             throw new ArgumentException(message);
         }
 
+        var retrySequence = HdlcRetrySteps is { } steps ? new HdlcRetrySequence(steps) : null;
         return new ApduFraming.Hdlc(clientAddress,
             HdlcAddress.Server(ServerAddress, ServerPhysicalAddress, ExtendedHdlcAddress),
             TimeSpan.FromSeconds(RequestTimeoutSeconds), trace is null ? null : trace.LogFrame)
@@ -77,7 +80,12 @@ public sealed record MeterConnectionOptions(
             NegotiationObserver = trace is null ? null : trace.LogHdlcNegotiation,
             InformationFrameRetryCount = HdlcInformationFrameRetryCount,
             AcknowledgementTimeout = TimeSpan.FromSeconds(HdlcAcknowledgementTimeoutSeconds),
-            LinkObserver = trace is null ? null : trace.LogHdlcLinkEvent
+            RetryPolicy = retrySequence is null ? null : retrySequence.Select,
+            LinkObserver = retrySequence is null && trace is null ? null : linkEvent =>
+            {
+                retrySequence?.Observe(linkEvent);
+                trace?.LogHdlcLinkEvent(linkEvent);
+            }
         };
     }
 

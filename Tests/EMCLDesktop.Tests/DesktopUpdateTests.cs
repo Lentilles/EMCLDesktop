@@ -126,15 +126,16 @@ public class DesktopUpdateTests
         return args[1];
     }
 
-    private sealed class TestUpdater : IDesktopUpdates
+    internal sealed class TestUpdater : IDesktopUpdates
     {
         public string Status => "";
+        public bool CanCheckForUpdates => true;
         public bool IsUpdateReady => true;
         public event EventHandler? StatusChanged { add { } remove { } }
         public string[]? RestartArgs { get; private set; }
         public Exception? ApplyError { get; init; }
 
-        public void Start() { }
+        public Task CheckAsync() => Task.CompletedTask;
 
         public void ApplyAndRestart(string[] restartArgs)
         {

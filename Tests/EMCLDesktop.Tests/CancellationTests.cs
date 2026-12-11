@@ -1,5 +1,9 @@
 using System.Buffers;
+using System.Net;
+using System.Net.Sockets;
 using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading.Channels;
 using EMCL.Client.Association;
 using EMCL.Client.Sessions;
@@ -21,6 +25,264 @@ namespace EMCLDesktop.Tests;
 public class CancellationTests
 {
     private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(5);
+
+    [Fact]
+    public async Task AddTemplate_FromConnectedTemplate_OpensEditableCopyAndKeepsOriginalSession()
+    {
+        await using var workspace = new ConnectionWorkspaceViewModel();
+        var source = workspace.SelectedSession;
+        source.Host = "meter.test";
+        source.TcpPort = "4059";
+        source.SelectedConfiguration = "Исходный счётчик";
+        source.ConfigurationName = source.SelectedConfiguration;
+        source.IsTemplateEditorOpen = true;
+        var (_, channel) = await CreateConnectedViewModelAsync("idle", source);
+        var tile = Assert.Single(workspace.ActiveConnections);
+
+        await workspace.AddTemplateCommand.ExecuteAsync(null).WaitAsync(Deadline);
+
+        var editor = workspace.SelectedSession;
+        Assert.NotSame(source, editor);
+        Assert.True(editor.IsConnectionSettingsTab && editor.IsTemplateEditorOpen && editor.IsNewTemplate);
+        Assert.True(editor.CanEditConnectionSettings);
+        Assert.False(editor.IsConnected);
+        Assert.Null(editor.SelectedConfiguration);
+        Assert.Empty(editor.ConfigurationName);
+        Assert.Equal(source.Host, editor.Host);
+        var originalObject = Assert.Single(source.Objects);
+        var copiedObject = Assert.Single(editor.Objects);
+        Assert.Equal(originalObject.Obis, copiedObject.Obis);
+        Assert.NotSame(originalObject, copiedObject);
+        Assert.True(source.IsConnected);
+        Assert.False(channel.Disposed);
+        Assert.False(source.IsNewTemplate);
+        Assert.Equal("Исходный счётчик", source.SelectedConfiguration);
+        Assert.Same(tile, Assert.Single(workspace.ActiveConnections));
+        Assert.False(tile.IsSelected);
+
+        editor.Host = "new.test";
+        Assert.True(await workspace.OpenTemplateAsync("Исходный счётчик"));
+        Assert.Same(source, workspace.SelectedSession);
+        Assert.Equal("meter.test", source.Host);
+        Assert.Same(editor, workspace.OpenNewConnection());
+        Assert.Equal("new.test", editor.Host);
+    }
+
+    [Fact]
+    public async Task AddTemplate_WithoutConnection_UsesCurrentUnconfiguredEditor()
+    {
+        await using var workspace = new ConnectionWorkspaceViewModel();
+        var editor = workspace.SelectedSession;
+
+        await workspace.AddTemplateCommand.ExecuteAsync(null).WaitAsync(Deadline);
+
+        Assert.Same(editor, workspace.SelectedSession);
+        Assert.True(editor.IsNewTemplate && editor.IsTemplateEditorOpen && editor.CanEditConnectionSettings);
+        Assert.Empty(workspace.ActiveConnections);
+    }
+
+    [Fact]
+    public async Task SwitchingConnections_KeepsIndependentSessionsAndRunningOperations()
+    {
+        await using var workspace = new ConnectionWorkspaceViewModel();
+        var first = workspace.SelectedSession;
+        first.SelectedConfiguration = "Первый счётчик";
+        var (_, firstChannel) = await CreateConnectedViewModelAsync("attribute", first);
+        var firstTile = Assert.Single(workspace.ActiveConnections);
+        var firstObject = Assert.Single(first.Objects);
+
+        using var configuration = new MemoryStream("""
+            { "channel": { "connection": { "kind": "Tcp", "host": "second.test", "tcpPort": 4059 } } }
+            """u8.ToArray());
+        await workspace.ImportConfigurationAsync(configuration);
+        var second = workspace.SelectedSession;
+        Assert.NotSame(first, second);
+        Assert.Equal("second.test", second.Host);
+        Assert.False(firstTile.IsSelected);
+        Assert.True(first.IsConnected);
+        Assert.False(firstChannel.Disposed);
+
+        var (_, secondChannel) = await CreateConnectedViewModelAsync("idle", second);
+        var secondTile = workspace.ActiveConnections.Single(tile => tile != firstTile);
+        Assert.True(secondTile.IsSelected);
+
+        Assert.True(await workspace.OpenTemplateAsync("Первый счётчик"));
+        Assert.Same(first, workspace.SelectedSession);
+        Assert.Same(firstObject, Assert.Single(first.Objects));
+        Assert.True(firstTile.IsSelected);
+        Assert.False(secondTile.IsSelected);
+        var reading = StartMeterOperation(first, "attribute");
+        await firstChannel.Waiting.Task.WaitAsync(Deadline);
+
+        workspace.SelectConnection(secondTile);
+        Assert.Same(second, workspace.SelectedSession);
+        Assert.False(workspace.CanApplyUpdate);
+        Assert.False(reading.IsCompleted);
+        Assert.True(first.IsConnected);
+
+        await second.ToggleConnectionCommand.ExecuteAsync(null).WaitAsync(Deadline);
+        Assert.True(secondChannel.Disposed);
+        Assert.Same(firstTile, Assert.Single(workspace.ActiveConnections));
+        Assert.False(firstChannel.Disposed);
+        workspace.SelectConnection(firstTile);
+        Assert.True(firstTile.IsSelected);
+
+        await workspace.DisposeAsync().AsTask().WaitAsync(Deadline);
+        await reading.WaitAsync(Deadline);
+        Assert.True(firstChannel.Disposed);
+    }
+
+    [Fact]
+    public async Task OpenNewConnection_WhileConnecting_UsesIndependentDraft()
+    {
+        await using var workspace = new ConnectionWorkspaceViewModel();
+        var first = workspace.SelectedSession;
+        first.Host = "first.test";
+        first.IsBusy = true;
+        first.IsConnecting = true;
+
+        var second = workspace.OpenNewConnection();
+        second.Host = "second.test";
+
+        Assert.NotSame(first, second);
+        Assert.Same(second, workspace.SelectedSession);
+        Assert.Same(first.SavedConfigurations, second.SavedConfigurations);
+        Assert.True(second.CanEditConnectionSettings);
+        Assert.True(first.IsConnecting);
+        Assert.Equal("first.test", first.Host);
+        Assert.False(workspace.CanApplyUpdate);
+    }
+
+    [Fact]
+    public async Task ConnectTemplates_SkipsConnectedMeterAndReportsEachFailedTemplate()
+    {
+        await using var workspace = new ConnectionWorkspaceViewModel();
+        var first = workspace.SelectedSession;
+        first.SelectedConfiguration = "Первый счётчик";
+        var (_, channel) = await CreateConnectedViewModelAsync("idle", first);
+
+        var status = await workspace.ConnectTemplatesAsync([first.SelectedConfiguration, "ошибка/1", "ошибка/2"])
+            .WaitAsync(Deadline);
+
+        Assert.Contains("Уже подключены или подключаются: 1", status);
+        Assert.Contains("ошибка/1 —", status);
+        Assert.Contains("ошибка/2 —", status);
+        Assert.Same(first, workspace.SelectedSession);
+        Assert.Single(workspace.ActiveConnections);
+        Assert.True(first.IsConnected);
+        Assert.False(channel.Disposed);
+        Assert.True(workspace.CanApplyUpdate);
+    }
+
+    [Fact]
+    public async Task ConnectTemplates_StartsBothAttemptsBeforeEitherFinishes()
+    {
+        using var deadline = new CancellationTokenSource(Deadline);
+        using var firstListener = new TcpListener(IPAddress.Loopback, 0);
+        using var secondListener = new TcpListener(IPAddress.Loopback, 0);
+        firstListener.Start();
+        secondListener.Start();
+        await using var workspace = new ConnectionWorkspaceViewModel();
+        var first = workspace.SelectedSession;
+        first.IsBusy = true;
+        var second = workspace.OpenNewConnection();
+        first.IsBusy = false;
+        Configure(first, "Первый", firstListener);
+        Configure(second, "Второй", secondListener);
+
+        var work = workspace.ConnectTemplatesAsync(["Первый", "Второй"]);
+        using var firstPeer = await firstListener.AcceptTcpClientAsync(deadline.Token);
+        using var secondPeer = await secondListener.AcceptTcpClientAsync(deadline.Token);
+
+        Assert.False(work.IsCompleted);
+        Assert.All(workspace.ActiveConnections, tile => Assert.True(tile.IsConnecting));
+        var firstTile = workspace.ActiveConnections.Single(tile => tile.Name == "Первый");
+        workspace.SelectConnection(firstTile);
+        Assert.Same(first, workspace.SelectedSession);
+        Assert.True(first.IsConnectionSettingsTab);
+        var firstFinished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        first.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MainViewModel.IsOperationInProgress) && !first.IsOperationInProgress)
+                firstFinished.TrySetResult();
+        };
+        first.CancelConnectionCommand.Execute(null);
+        await firstFinished.Task.WaitAsync(deadline.Token);
+        Assert.True(second.IsConnecting);
+        second.CancelConnectionCommand.Execute(null);
+        var status = await work.WaitAsync(deadline.Token);
+
+        Assert.Contains("Первый — Подключение отменено", status);
+        Assert.Contains("Второй — Подключение отменено", status);
+        Assert.Empty(workspace.ActiveConnections);
+
+        static void Configure(MainViewModel session, string name, TcpListener listener)
+        {
+            session.SelectedConfiguration = name;
+            session.Host = IPAddress.Loopback.ToString();
+            session.TcpPort = ((IPEndPoint)listener.LocalEndpoint).Port.ToString();
+            session.Framing = "Wrapper";
+        }
+    }
+
+    [Fact]
+    public async Task ClosingWorkspace_ClosesAllActiveSessionsAndDiscardsTiles()
+    {
+        await using var workspace = new ConnectionWorkspaceViewModel();
+        var (_, first) = await CreateConnectedViewModelAsync("idle", workspace.SelectedSession);
+        var (_, second) = await CreateConnectedViewModelAsync("idle", workspace.OpenNewConnection());
+        Assert.Equal(2, workspace.ActiveConnections.Count);
+
+        await workspace.DisposeAsync().AsTask().WaitAsync(Deadline);
+
+        Assert.True(first.Disposed && second.Disposed);
+        Assert.Empty(workspace.ActiveConnections);
+    }
+
+    [Fact]
+    public async Task ApplyingUpdate_SnapshotsEachSessionAndRemembersWhichOneWasSelected()
+    {
+        await using var workspace = new ConnectionWorkspaceViewModel();
+        var first = workspace.SelectedSession;
+        first.Host = "first.test";
+        first.TcpPort = "4059";
+        var (_, firstChannel) = await CreateConnectedViewModelAsync("idle", first);
+        var second = workspace.OpenNewConnection();
+        second.Host = "second.test";
+        second.TcpPort = "4059";
+        var (_, secondChannel) = await CreateConnectedViewModelAsync("idle", second);
+        workspace.SelectConnection(workspace.ActiveConnections[0]);
+
+        var updater = new DesktopUpdateTests.TestUpdater();
+        var apply = typeof(DesktopUpdates).GetMethod(nameof(DesktopUpdates.ApplyAsync),
+            BindingFlags.Static | BindingFlags.NonPublic, [typeof(IDesktopUpdates), typeof(ConnectionWorkspaceViewModel)])!;
+        await ((Task)apply.Invoke(null, [updater, workspace])!).WaitAsync(Deadline);
+        Assert.True(firstChannel.Disposed && secondChannel.Disposed);
+        Assert.Empty(workspace.ActiveConnections);
+
+        var args = Assert.IsType<string[]>(updater.RestartArgs);
+        var path = args[1];
+        try
+        {
+            Assert.Equal("workspace", args[2]);
+            var snapshots = JsonNode.Parse(await File.ReadAllTextAsync(path))!.AsArray();
+            Assert.Equal(2, snapshots.Count);
+            Assert.True(snapshots[0]!["IsSelected"]!.GetValue<bool>());
+            Assert.False(snapshots[1]!["IsSelected"]!.GetValue<bool>());
+            foreach (var snapshot in snapshots)
+            {
+                Assert.True(snapshot!["Reconnect"]!.GetValue<bool>());
+                snapshot["Reconnect"] = false;
+            }
+            using var stream = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(snapshots));
+            await using var restored = new ConnectionWorkspaceViewModel();
+            var restore = typeof(DesktopUpdates).GetMethod("RestoreWorkspaceAsync", BindingFlags.Static | BindingFlags.NonPublic)!;
+            await ((Task)restore.Invoke(null, [stream, restored])!).WaitAsync(Deadline);
+            Assert.Equal(first.Host, restored.SelectedSession.Host);
+            Assert.Equal(first.Objects.Single().Obis, restored.SelectedSession.Objects.Single().Obis);
+        }
+        finally { File.Delete(path); }
+    }
 
     [Theory]
     [InlineData("profile")]
@@ -318,7 +580,8 @@ public class CancellationTests
         Assert.DoesNotContain("отменён", inspector.AnalysisStatus);
     }
 
-    private static async Task<(MainViewModel ViewModel, WaitingMeterChannel Channel)> CreateConnectedViewModelAsync(string mode)
+    private static async Task<(MainViewModel ViewModel, WaitingMeterChannel Channel)> CreateConnectedViewModelAsync(string mode,
+        MainViewModel? workspaceSession = null)
     {
         var channel = new WaitingMeterChannel(mode);
         var session = new DlmsClientSession(channel, new ClientSessionOptions
@@ -339,8 +602,14 @@ public class CancellationTests
                 DlmsValue.Array(DlmsValue.Structure(DlmsValue.Number(DlmsType.Int8, 1), DlmsValue.Number(DlmsType.Enum, 1)))))),
             "test", "test", 1);
         typeof(MeterConnection).GetProperty(nameof(MeterConnection.Association))!.SetValue(meter, imported);
-        var vm = CreateViewModel();
+        var vm = workspaceSession ?? CreateViewModel();
         typeof(MainViewModel).GetField("connection", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(vm, meter);
+        if (workspaceSession is not null)
+        {
+            var tile = (ActiveConnectionViewModel)Activator.CreateInstance(typeof(ActiveConnectionViewModel),
+                BindingFlags.Instance | BindingFlags.NonPublic, null, [vm, options.Endpoint], null)!;
+            typeof(MainViewModel).GetProperty(nameof(MainViewModel.ActiveConnection))!.SetValue(vm, tile);
+        }
         vm.IsConnected = true;
         var obj = new MeterObjectViewModel(LogicalName.Parse("1.0.99.1.0.255"), 7, 1, "Profile Generic")
             { ProfileCaptureObjects = DlmsValue.Array() };

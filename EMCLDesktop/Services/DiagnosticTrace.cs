@@ -156,9 +156,8 @@ public sealed class DiagnosticTrace
         NotifyChanged();
     }
 
-    public void LogFrame(HdlcFrame frame, bool received)
-    {
-        string kind = frame.Control switch
+    private static string DescribeHdlcFrame(HdlcFrame frame) =>
+        frame.Control switch
         {
             HdlcControl.Snrm => "SNRM",
             HdlcControl.Ua => "UA",
@@ -170,7 +169,10 @@ public sealed class DiagnosticTrace
                 => $"RR N(R)={frame.ReceiveSequence}",
             _ => $"control=0x{frame.Control:X2}"
         };
-        string message = $"{(received ? "RX" : "TX")} HDLC {kind}, " +
+
+    public void LogFrame(HdlcFrame frame, bool received)
+    {
+        string message = $"{(received ? "RX" : "TX")} HDLC {DescribeHdlcFrame(frame)}, " +
             $"source={frame.Source.Value}/{frame.Source.Length}B, " +
             $"destination={frame.Destination.Value}/{frame.Destination.Length}B, " +
             $"information={frame.Information.Length}B, segmented={frame.Segmented}" +
@@ -216,6 +218,9 @@ public sealed class DiagnosticTrace
                 break;
             case HdlcLinkEvent.Retransmission retry:
                 Add($"TX HDLC: повтор I-кадра N(S)={retry.SendSequence} по ответу RR, попытка {retry.Attempt}.");
+                break;
+            case HdlcLinkEvent.RetryFrameSent sent:
+                Add($"TX HDLC: восстановление {sent.Reason}, попытка {sent.Attempt}, отправлен {DescribeHdlcFrame(sent.Frame)}.");
                 break;
         }
     }

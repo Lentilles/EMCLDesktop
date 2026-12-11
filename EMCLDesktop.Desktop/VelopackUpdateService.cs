@@ -13,11 +13,13 @@ internal sealed class VelopackUpdateService : IDesktopUpdates
     private const string Feed = "https://github.com/Lentilles/EMCLDesktop/releases/latest/download";
     private readonly CancellationTokenSource stopping = new();
     private UpdateManager? manager;
-    private Task? check;
     private string status = "Проверка обновлений ещё не выполнялась.";
+    private int checking;
+    private volatile bool isUnsupported;
     private volatile bool isUpdateReady;
 
     public string Status => status;
+    public bool CanCheckForUpdates => Volatile.Read(ref checking) == 0 && !isUnsupported;
     public bool IsUpdateReady => isUpdateReady;
     public event EventHandler? StatusChanged;
 
@@ -27,16 +29,18 @@ internal sealed class VelopackUpdateService : IDesktopUpdates
         StatusChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    public void Start() => check ??= CheckAsync();
-
-    private async Task CheckAsync()
+    public async Task CheckAsync()
     {
+        if (isUnsupported || Interlocked.CompareExchange(ref checking, 1, 0) != 0) return;
+
         try
         {
-            manager = new UpdateManager(Feed);
+            SetStatus("Проверка обновлений…");
+            manager ??= new UpdateManager(Feed);
             if (!manager.IsInstalled)
             {
-                SetStatus("Автоматическое обновление недоступно для этой сборки. Установите сборку Velopack из GitHub Releases.");
+                isUnsupported = true;
+                SetStatus("Проверка обновлений недоступна для этой сборки. Установите сборку Velopack из GitHub Releases.");
                 return;
             }
 
@@ -47,7 +51,7 @@ internal sealed class VelopackUpdateService : IDesktopUpdates
                 return;
             }
 
-            SetStatus("Проверка обновлений…");
+            isUpdateReady = false;
             var update = await manager.CheckForUpdatesAsync();
             if (stopping.IsCancellationRequested) return;
             if (update is null)
@@ -66,7 +70,12 @@ internal sealed class VelopackUpdateService : IDesktopUpdates
         catch (Exception error)
         {
             Trace.WriteLine($"Update check failed: {error}");
-            SetStatus("Не удалось проверить или загрузить обновление. Повторная попытка будет выполнена при следующем запуске.");
+            SetStatus("Не удалось проверить или загрузить обновление. Повторите проверку в настройках.");
+        }
+        finally
+        {
+            Volatile.Write(ref checking, 0);
+            StatusChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 

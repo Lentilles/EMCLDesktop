@@ -28,6 +28,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
     private const int InspectorTabIndex = 1;
     private const int TraceTabIndex = 2;
     private const int ConnectionSettingsTabIndex = 3;
+    private const int ApplicationSettingsTabIndex = 4;
 
     private MeterConnection? connection;
     private Task closingConnectionTask = Task.CompletedTask;
@@ -35,6 +36,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
     private int selectionVersion;
     private ProtocolLimits limits = new();
     private readonly DiagnosticTrace trace = new();
+    private volatile bool workspaceSelected = true;
     private int traceRefreshPending;
     private readonly CancellationTokenSource shutdown = new();
     private TaskCompletionSource? connecting;
@@ -102,6 +104,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
         MeterConnectionOptions.DefaultHdlcInformationFrameRetryCount;
     [ObservableProperty] public partial string HdlcAcknowledgementTimeoutSeconds { get; set; } =
         MeterConnectionOptions.DefaultHdlcAcknowledgementTimeoutSeconds.ToString(CultureInfo.InvariantCulture);
+    public HdlcRetryEditorViewModel HdlcRetryEditor { get; } = new();
     [ObservableProperty] public partial string AssociationVersion { get; set; } = "1";
     [ObservableProperty] public partial string AssociationObis { get; set; } = "0.0.40.0.0.255";
     [ObservableProperty] public partial string Authentication { get; set; } = "High";
@@ -147,6 +150,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
     [ObservableProperty] public partial int SelectedTraceFormatIndex { get; set; }
     [ObservableProperty] public partial bool IsBusy { get; set; }
     [ObservableProperty] public partial bool IsConnected { get; set; }
+    [ObservableProperty] public partial ActiveConnectionViewModel? ActiveConnection { get; private set; }
     [ObservableProperty] public partial bool IsConnecting { get; set; }
     [ObservableProperty] public partial bool IsDisconnecting { get; set; }
     [ObservableProperty] public partial bool IsReading { get; set; }
@@ -181,6 +185,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
     public bool IsConnectionChanging => IsConnecting || IsDisconnecting;
     public bool CanSelectObjects => !IsReading && !IsBusy;
     public bool CanEditConfiguration => !IsReading && !IsBusy;
+    public bool CanEditConnectionSettings => CanEditConfiguration && !IsConnected;
     public int TreeReadProgressMaximum => Math.Max(1, TreeReadTotal.GetValueOrDefault());
     public bool IsTreeReadIndeterminate => !TreeReadTotal.HasValue;
     private int? ProfileReadTotal => ProfileReadProgress?.TotalRows ?? ProfileReadProgress?.TotalBytes;
@@ -204,25 +209,39 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
     public bool IsInspectorTab => SelectedTabIndex == InspectorTabIndex;
     public bool IsTraceTab => SelectedTabIndex == TraceTabIndex;
     public bool IsConnectionSettingsTab => SelectedTabIndex == ConnectionSettingsTabIndex;
+    public bool IsApplicationSettingsTab => SelectedTabIndex == ApplicationSettingsTabIndex;
     public string SectionTitle => SelectedTabIndex switch
     {
         InspectorTabIndex => "Инспектор",
         TraceTabIndex => "Трассировка",
         ConnectionSettingsTabIndex => "Параметры подключения",
+        ApplicationSettingsTabIndex => "Настройки",
         _ => "Объекты"
     };
 
     public PacketInspectorViewModel Inspector { get; }
 
-    public MainViewModel()
+    public MainViewModel() : this([]) => RefreshTemplates();
+
+    internal MainViewModel(ObservableCollection<string> savedConfigurations)
     {
+        SavedConfigurations = savedConfigurations;
         Inspector = new(trace);
-        try { RefreshSavedConfigurations(); }
-        catch (Exception error) { ReportError($"Не удалось загрузить список конфигураций: {error.Message}"); }
         trace.Changed += OnTraceChanged;
     }
 
     public string GetTraceSnapshot() => trace.Snapshot();
+
+    internal void ShowObjects() => SelectedTabIndex = ObjectsTabIndex;
+
+    internal void ShowConnectionSettings() => SelectedTabIndex = ConnectionSettingsTabIndex;
+
+    internal void SetWorkspaceSelected(bool selected)
+    {
+        workspaceSelected = selected;
+        Inspector.IsActive = selected && IsInspectorTab;
+        if (selected && IsTraceTab) TraceText = trace.Snapshot();
+    }
 
     [RelayCommand]
     private void ClearTrace() => trace.Clear();
@@ -233,19 +252,20 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
         OnPropertyChanged(nameof(IsInspectorTab));
         OnPropertyChanged(nameof(IsTraceTab));
         OnPropertyChanged(nameof(IsConnectionSettingsTab));
+        OnPropertyChanged(nameof(IsApplicationSettingsTab));
         OnPropertyChanged(nameof(SectionTitle));
-        Inspector.IsActive = value == InspectorTabIndex;
-        if (value == TraceTabIndex) TraceText = trace.Snapshot();
+        Inspector.IsActive = workspaceSelected && value == InspectorTabIndex;
+        if (workspaceSelected && value == TraceTabIndex) TraceText = trace.Snapshot();
     }
 
     private void OnTraceChanged()
     {
-        if (SelectedTabIndex != TraceTabIndex || Interlocked.Exchange(ref traceRefreshPending, 1) != 0)
+        if (!workspaceSelected || SelectedTabIndex != TraceTabIndex || Interlocked.Exchange(ref traceRefreshPending, 1) != 0)
             return;
         Dispatcher.UIThread.Post(() =>
         {
             Interlocked.Exchange(ref traceRefreshPending, 0);
-            if (SelectedTabIndex == TraceTabIndex) TraceText = trace.Snapshot();
+            if (workspaceSelected && SelectedTabIndex == TraceTabIndex) TraceText = trace.Snapshot();
         });
     }
 
@@ -344,7 +364,9 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
     partial void OnIsDisconnectingChanged(bool value) => NotifyConnectionDisplayChanged();
     partial void OnIsConnectedChanged(bool value)
     {
+        if (!value) ActiveConnection = null;
         NotifyConnectionDisplayChanged();
+        OnPropertyChanged(nameof(CanEditConnectionSettings));
         ReadSelectedObjectCommand.NotifyCanExecuteChanged();
         ReadTreeCommand.NotifyCanExecuteChanged();
         UpdateObjectOperationAvailability();
@@ -353,6 +375,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
     {
         OnPropertyChanged(nameof(CanSelectObjects));
         OnPropertyChanged(nameof(CanEditConfiguration));
+        OnPropertyChanged(nameof(CanEditConnectionSettings));
         ToggleConnectionCommand.NotifyCanExecuteChanged();
         ReadSelectedObjectCommand.NotifyCanExecuteChanged();
         ReadTreeCommand.NotifyCanExecuteChanged();
@@ -362,6 +385,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
     {
         OnPropertyChanged(nameof(CanSelectObjects));
         OnPropertyChanged(nameof(CanEditConfiguration));
+        OnPropertyChanged(nameof(CanEditConnectionSettings));
         ToggleConnectionCommand.NotifyCanExecuteChanged();
         ReadSelectedObjectCommand.NotifyCanExecuteChanged();
         ReadTreeCommand.NotifyCanExecuteChanged();
@@ -399,7 +423,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     public async Task<bool> LoadConfigurationAsync(Stream stream)
     {
-        if (IsBusy || IsReading) return false;
+        if (Volatile.Read(ref disposed) != 0 || IsBusy || IsReading) return false;
         using var operation = BeginOperation("загрузка конфигурации");
         IsBusy = true;
         try
@@ -475,12 +499,13 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 "kind", "host", "tcpPort", "portName", "baudRate", "dataBits", "parity", "stopBits", "handshake",
                 "dtrEnable", "rtsEnable", "connectTimeoutSeconds", "transport", "clientWrapperPort", "serverWrapperPort",
                 "hdlcClientAddress", "hdlcServerLogicalAddress", "hdlcServerPhysicalAddress", "hdlcExtendedAddress",
-                "hdlcLinkParameters", "informationFrameRetryCount", "acknowledgementTimeoutSeconds"
+                "hdlcLinkParameters", "informationFrameRetryCount", "acknowledgementTimeoutSeconds", "retrySteps"
             };
             var knownFramingFields = new HashSet<string>(StringComparer.Ordinal)
             {
                 "kind", "clientAddress", "serverLogicalAddress", "serverPhysicalAddress", "extendedAddress",
-                "clientPort", "serverPort", "hdlcLinkParameters", "informationFrameRetryCount", "acknowledgementTimeoutSeconds"
+                "clientPort", "serverPort", "hdlcLinkParameters", "informationFrameRetryCount", "acknowledgementTimeoutSeconds",
+                "retrySteps"
             };
             if (root.EnumerateObject().Any(p => !knownRootFields.Contains(p.Name)) ||
                 association.EnumerateObject().Any(p => !knownAssociationFields.Contains(p.Name)) ||
@@ -529,6 +554,8 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 legacy ? "hdlcExtendedAddress" : "extendedAddress", false);
             double importedIdleTimeout = GetDouble(association, "requestTimeoutSeconds", 30);
             int importedHdlcRetryCount = 0;
+            HdlcRetryStep[]? importedHdlcRetrySteps = null;
+            bool loadHdlcRetrySteps = !partialFraming || framingSettings.TryGetProperty("retrySteps", out _);
             HdlcLinkParameters? importedHdlcParameters = null;
             double importedHdlcAcknowledgementTimeout = MeterConnectionOptions.DefaultHdlcAcknowledgementTimeoutSeconds;
             if (importedFraming == "HDLC")
@@ -546,6 +573,14 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
                     MeterConnectionOptions.DefaultHdlcAcknowledgementTimeoutSeconds);
                 MeterConnectionOptions.ValidateHdlcRecovery(importedHdlcRetryCount,
                     importedHdlcAcknowledgementTimeout, importedIdleTimeout);
+                if (loadHdlcRetrySteps && framingSettings.TryGetProperty("retrySteps", out var retrySteps))
+                {
+                    importedHdlcRetrySteps = retrySteps.Deserialize<HdlcRetryStep[]>(SavedConfiguration.JsonOptions);
+                    int effectiveRetryCount = partialFraming && !framingSettings.TryGetProperty("informationFrameRetryCount", out _)
+                        ? HdlcInformationFrameRetryCount
+                        : importedHdlcRetryCount;
+                    HdlcRetrySequence.Validate(importedHdlcRetrySteps, effectiveRetryCount);
+                }
             }
             var importedLimits = root.TryGetProperty("limits", out var limitSettings)
                 ? new ProtocolLimits
@@ -640,6 +675,8 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
                     HdlcInformationFrameRetryCount = importedHdlcRetryCount;
                 if (!partialFraming || framingSettings.TryGetProperty("acknowledgementTimeoutSeconds", out _))
                     HdlcAcknowledgementTimeoutSeconds = importedHdlcAcknowledgementTimeout.ToString(CultureInfo.InvariantCulture);
+                if (loadHdlcRetrySteps)
+                    HdlcRetryEditor.Load(importedHdlcRetrySteps);
             }
             if (connectionSettings.TryGetProperty("connectTimeoutSeconds", out _))
                 ConnectTimeoutSeconds = GetDouble(connectionSettings, "connectTimeoutSeconds", 10)
@@ -707,16 +744,20 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
         }
     }
 
-    public Task SaveConfigurationAsync(Stream stream) => SaveConfigurationAsync(stream, forUpdate: false);
+    public Task SaveConfigurationAsync(Stream stream) =>
+        SaveConfigurationAsync(stream, "сохранение конфигурации", reportFileStatus: true);
 
-    internal Task SaveUpdateSnapshotAsync(Stream stream) => SaveConfigurationAsync(stream, forUpdate: true);
+    internal Task SaveUpdateSnapshotAsync(Stream stream) =>
+        SaveConfigurationAsync(stream, "сохранение состояния перед обновлением");
 
-    private async Task SaveConfigurationAsync(Stream stream, bool forUpdate)
+    internal Task SaveTemplateSnapshotAsync(Stream stream) => SaveConfigurationAsync(stream, "создание шаблона");
+
+    private async Task SaveConfigurationAsync(Stream stream, string operationName, bool reportFileStatus = false)
     {
         if (IsBusy || IsReading)
             throw new InvalidOperationException("Дождитесь завершения текущей операции.");
         var options = ParseOptions();
-        using var operation = BeginOperation(forUpdate ? "сохранение состояния перед обновлением" : "сохранение конфигурации");
+        using var operation = BeginOperation(operationName);
         IsBusy = true;
         try
         {
@@ -757,6 +798,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
                         hdlcLinkParameters = options.Framing == "HDLC" ? options.HdlcParameters : null,
                         informationFrameRetryCount = options.Framing == "HDLC" ? (int?)options.HdlcInformationFrameRetryCount : null,
                         acknowledgementTimeoutSeconds = options.Framing == "HDLC" ? (double?)options.HdlcAcknowledgementTimeoutSeconds : null,
+                        retrySteps = options.HdlcRetrySteps,
                         clientPort = options.ClientAddress,
                         serverPort = options.ServerAddress
                     }
@@ -794,10 +836,10 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
             };
             await JsonSerializer.SerializeAsync(stream, snapshot, SavedConfiguration.JsonOptions, operation.Token);
             await stream.FlushAsync(operation.Token);
-            if (!forUpdate)
+            if (reportFileStatus)
                 Status = $"Конфигурация и каталог ({Objects.Count} объектов) сохранены в JSON.";
         }
-        catch (OperationCanceledException) when (!forUpdate && operation.IsCancellationRequested)
+        catch (OperationCanceledException) when (reportFileStatus && operation.IsCancellationRequested)
         {
             Status = "Сохранение конфигурации отменено. Файл может быть неполным.";
         }
@@ -971,9 +1013,9 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     public Task DisconnectForUpdateAsync() => DisconnectAsync();
 
-    private async Task ConnectAsync()
+    internal async Task ConnectAsync()
     {
-        if (Volatile.Read(ref disposed) != 0 || IsBusy || IsReading) return;
+        if (IsConnected || !CanToggleConnection() || IsOperationInProgress) return;
         using var operation = BeginOperation("подключение");
         var cancellationToken = operation.Token;
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -998,6 +1040,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
             }
             cancellationToken.ThrowIfCancellationRequested();
             attemptedOptions = ParseOptions();
+            ActiveConnection = new(this, attemptedOptions.Endpoint);
             trace.BeginConnection($"{attemptedOptions.Framing}/{attemptedOptions.Transport}");
             trace.Add($"Подключение к {attemptedOptions.Endpoint}, " +
                       $"{attemptedOptions.Framing}, клиент={attemptedOptions.ClientAddress}, " +
@@ -1083,6 +1126,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
         {
             if (!cancellationToken.IsCancellationRequested)
                 trace.Add($"Подключение {(IsConnected ? "успешно" : "не выполнено")}");
+            if (!IsConnected) ActiveConnection = null;
             connectionCancellation = null;
             IsConnecting = false;
             connecting = null;
@@ -1207,6 +1251,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
             throw new ArgumentException("Таймауты должны быть числами в секундах.");
         double hdlcAcknowledgementTimeout = MeterConnectionOptions.DefaultHdlcAcknowledgementTimeoutSeconds;
         HdlcLinkParameters? hdlcParameters = null;
+        HdlcRetryStep[]? hdlcRetrySteps = null;
         if (IsHdlc)
         {
             if (UseHdlcLinkParameters)
@@ -1226,6 +1271,8 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 throw new ArgumentException("Укажите таймаут подтверждения HDLC в секундах.");
             MeterConnectionOptions.ValidateHdlcRecovery(HdlcInformationFrameRetryCount,
                 hdlcAcknowledgementTimeout, idleTimeout);
+            hdlcRetrySteps = HdlcRetryEditor.Capture();
+            HdlcRetrySequence.Validate(hdlcRetrySteps, HdlcInformationFrameRetryCount);
         }
         if (!ushort.TryParse(MaxReceivePduSize, NumberStyles.None,
                 CultureInfo.InvariantCulture, out ushort maxPdu))
@@ -1243,6 +1290,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
             HdlcInformationFrameRetryCount = IsHdlc ? HdlcInformationFrameRetryCount : 0,
             HdlcParameters = hdlcParameters,
             HdlcAcknowledgementTimeoutSeconds = hdlcAcknowledgementTimeout,
+            HdlcRetrySteps = hdlcRetrySteps,
             UseFixedInvokeC1 = UseFixedInvokeC1,
             Priority = UseHighPriority ? InvokePriority.High : InvokePriority.Normal,
             IgnoreInvokeIdValidation = IgnoreInvokeIdValidation

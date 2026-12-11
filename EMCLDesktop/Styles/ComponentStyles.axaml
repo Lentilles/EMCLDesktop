@@ -61,7 +61,7 @@
         <Setter Property="Background" Value="{StaticResource Danger-Pressed}" />
         <Setter Property="BorderBrush" Value="{StaticResource Danger-Border}" />
     </Style>
-    <Style Selector="Button.connection-action:disabled">
+    <Style Selector="Button.connection-action:disabled, Button.cancel-action:disabled">
         <Setter Property="Opacity" Value="0.55" />
         <Setter Property="Cursor" Value="Arrow" />
     </Style>
@@ -152,7 +152,7 @@
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{StaticResource Text-Muted}" />
         <Setter Property="Padding" Value="{StaticResource Padding-14-10}" />
-        <Setter Property="CornerRadius" Value="{StaticResource Radius-Control}" />
+        <Setter Property="CornerRadius" Value="{StaticResource Radius-Square}" />
         <Setter Property="Cursor" Value="Hand" />
     </Style>
     <Style Selector="ListBox.template-list ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
@@ -222,6 +222,18 @@
     <Style Selector="Button.navigation.selected /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Background" Value="{StaticResource Selection}" />
         <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+    </Style>
+    <Style Selector="Button.connection-tile">
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="Padding" Value="{StaticResource Padding-0}" />
+    </Style>
+    <Style Selector="Button.connection-tile.selected">
+        <Setter Property="Background" Value="{StaticResource Accent}" />
+        <Setter Property="Foreground" Value="{StaticResource Background-1}" />
+    </Style>
+    <Style Selector="Button.connection-tile.selected /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource Accent}" />
+        <Setter Property="Foreground" Value="{StaticResource Background-1}" />
     </Style>
     <Style Selector="Button.sidebar-icon Path">
         <Setter Property="Stroke" Value="{Binding $parent[Button].Foreground}" />

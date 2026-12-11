@@ -275,7 +275,7 @@
                                            Minimum="0" Maximum="2147483647" Increment="1"
                                            ParsingNumberStyle="Integer" FormatString="0" ShowButtonSpinner="False"
                                            AutomationProperties.Name="Повторы неподтверждённых кадров HDLC"
-                                           ToolTip.Tip="По умолчанию 3 попытки. 0 отключает восстановление по таймауту. Клиент опрашивает счётчик через RR и повторяет исходящий I-кадр, если счётчик всё ещё ждёт его номер."
+                                           ToolTip.Tip="По умолчанию 3 попытки. 0 отключает восстановление по таймауту. Для последовательности задайте число повторов не меньше числа шагов."
                                            HorizontalAlignment="Stretch" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Spacing="{StaticResource Space-5}">
@@ -285,6 +285,57 @@
                                      ToolTip.Tip="При включённых повторах умножьте таймаут подтверждения на (число повторов + 2). Таймаут «Без обмена» должен быть больше результата." />
                         </StackPanel>
                     </Grid>
+                    <StackPanel IsVisible="{Binding IsHdlc}" Spacing="{StaticResource Space-5}">
+                        <CheckBox Content="Настроить последовательность повторов HDLC"
+                                  IsChecked="{Binding HdlcRetryEditor.IsEnabled, Mode=TwoWay}" />
+                        <StackPanel IsVisible="{Binding HdlcRetryEditor.IsEnabled}" Spacing="{StaticResource Space-8}">
+                            <TextBlock Text="Шаги выполняются сверху вниз, по одному на попытку восстановления. Для пропущенных шагов и после конца списка действует стандартная логика EMCL."
+                                       Classes="muted" FontSize="{StaticResource FontSize-Label}" TextWrapping="Wrap" />
+                            <ItemsControl ItemsSource="{Binding HdlcRetryEditor.Steps}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><StackPanel Spacing="{StaticResource Space-8}" /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:HdlcRetryStepViewModel">
+                                        <StackPanel Spacing="{StaticResource Space-5}">
+                                            <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="{StaticResource Space-5}">
+                                                <ComboBox ItemsSource="{Binding Actions}" SelectedItem="{Binding SelectedAction, Mode=TwoWay}"
+                                                          AutomationProperties.Name="Действие шага HDLC" HorizontalAlignment="Stretch">
+                                                    <ComboBox.ItemTemplate>
+                                                        <DataTemplate x:DataType="vm:HdlcRetryActionOption">
+                                                            <TextBlock Text="{Binding Name}" TextWrapping="Wrap" />
+                                                        </DataTemplate>
+                                                    </ComboBox.ItemTemplate>
+                                                </ComboBox>
+                                                <Button Grid.Column="1" Content="↑" Classes="secondary" IsEnabled="{Binding CanMoveUp}"
+                                                        ToolTip.Tip="Переместить выше" AutomationProperties.Name="Переместить шаг выше"
+                                                        Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).HdlcRetryEditor.MoveStepUpCommand}"
+                                                        CommandParameter="{Binding}" />
+                                                <Button Grid.Column="2" Content="↓" Classes="secondary" IsEnabled="{Binding CanMoveDown}"
+                                                        ToolTip.Tip="Переместить ниже" AutomationProperties.Name="Переместить шаг ниже"
+                                                        Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).HdlcRetryEditor.MoveStepDownCommand}"
+                                                        CommandParameter="{Binding}" />
+                                                <Button Grid.Column="3" Content="×" Classes="secondary"
+                                                        ToolTip.Tip="Удалить шаг" AutomationProperties.Name="Удалить шаг"
+                                                        Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).HdlcRetryEditor.RemoveStepCommand}"
+                                                        CommandParameter="{Binding}" />
+                                            </Grid>
+                                            <CheckBox IsVisible="{Binding CanMoveUp}"
+                                                      IsChecked="{Binding OnlyAfterPreviousTimeout, Mode=TwoWay}">
+                                                <TextBlock Text="Только при таймауте предыдущего кадра" TextWrapping="Wrap" />
+                                            </CheckBox>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <WrapPanel>
+                                <Button Content="Добавить шаг" Classes="secondary" Margin="{StaticResource Margin-0-0-8-4}"
+                                        Command="{Binding HdlcRetryEditor.AddStepCommand}" />
+                                <Button Content="RR, затем повтор I-кадра" Classes="secondary"
+                                        Command="{Binding SetHdlcRetryPresetCommand}" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </StackPanel>
                     <StackPanel Spacing="{StaticResource Space-5}">
                         <TextBlock Text="KeepAlive каждые, с" Classes="field-label" />
                         <TextBox Text="{Binding KeepAliveIntervalSeconds}" Width="140"

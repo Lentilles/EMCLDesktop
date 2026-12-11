@@ -4,6 +4,7 @@ using Avalonia.Interactivity;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using EMCLDesktop.Services;
 using EMCLDesktop.ViewModels;
 using System.Text;
@@ -19,29 +20,48 @@ public partial class MainView : UserControl
     public MainView()
     {
         InitializeComponent();
-        DataContextChanged += MainViewDataContextChanged;
+        Connections.PropertyChanged += ConnectionsPropertyChanged;
+        ShowSelectedSession();
     }
 
+    public ConnectionWorkspaceViewModel Connections { get; } = new();
     private MainViewModel? observedViewModel;
     private bool updatingTemplateSelection;
+    private int batchConnectionVersion;
 
-    private void MainViewDataContextChanged(object? sender, System.EventArgs e)
+    private void ConnectionsPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(ConnectionWorkspaceViewModel.SelectedSession)) ShowSelectedSession();
+    }
+
+    private void ShowSelectedSession()
+    {
+        if (DialogOverlay.IsVisible) CloseObjectDialog();
         if (observedViewModel is not null) observedViewModel.PropertyChanged -= TemplatePropertyChanged;
-        observedViewModel = DataContext as MainViewModel;
-        if (observedViewModel is not null) observedViewModel.PropertyChanged += TemplatePropertyChanged;
+        observedViewModel = Connections.SelectedSession;
+        observedViewModel.PropertyChanged += TemplatePropertyChanged;
+        updatingTemplateSelection = true;
+        try { DataContext = observedViewModel; }
+        finally { updatingTemplateSelection = false; }
+        SyncTemplateSelection();
     }
 
     private void TemplatePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(MainViewModel.SelectedConfiguration) || observedViewModel is null) return;
-        var name = observedViewModel.SelectedConfiguration;
-        if (name is not null && TemplatesList.SelectedItems?.Contains(name) == true) return;
+        if (e.PropertyName == nameof(MainViewModel.SelectedConfiguration)) SyncTemplateSelection();
+    }
+
+    private void SyncTemplateSelection()
+    {
+        var selected = TemplatesList.SelectedItems;
+        if (selected is null || selected.Count > 1) return;
+        var name = observedViewModel?.SelectedConfiguration;
+        if (name is not null && selected.Contains(name)) return;
         updatingTemplateSelection = true;
         try
         {
-            TemplatesList.SelectedItems?.Clear();
-            if (name is not null) TemplatesList.SelectedItems?.Add(name);
+            selected.Clear();
+            if (name is not null && Connections.SavedConfigurations.Contains(name)) selected.Add(name);
         }
         finally { updatingTemplateSelection = false; }
     }
@@ -51,6 +71,14 @@ public partial class MainView : UserControl
         if (sender is Control { Tag: string index } &&
             DataContext is MainViewModel viewModel && int.TryParse(index, out int section))
             viewModel.SelectedTabIndex = section;
+    }
+
+    private void NewConnectionClick(object? sender, RoutedEventArgs e) => Connections.OpenNewConnection();
+
+    private void SelectConnectionClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: ActiveConnectionViewModel connection })
+            Connections.SelectConnection(connection);
     }
 
     private async void AboutClick(object? sender, RoutedEventArgs e)
@@ -74,16 +102,60 @@ public partial class MainView : UserControl
             ConnectionSettings.NavigateTo(section);
     }
 
-    public void OpenConnectionSettings()
+    private void ApplicationSettingsNavigationClick(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is MainViewModel viewModel)
-            viewModel.SelectedTabIndex = 3;
+        if (sender is not Control { Tag: string section }) return;
+        var target = section switch
+        {
+            "General" => GeneralSettingsSection,
+            "Updates" => UpdateSettingsSection,
+            _ => null
+        };
+        target?.BringIntoView();
     }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        DesktopUpdates.Current.StatusChanged += OnUpdateStatusChanged;
+        RefreshUpdateSettings();
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        DesktopUpdates.Current.StatusChanged -= OnUpdateStatusChanged;
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    private void OnUpdateStatusChanged(object? sender, System.EventArgs e) =>
+        Dispatcher.UIThread.Post(RefreshUpdateSettings);
+
+    private void RefreshUpdateSettings()
+    {
+        var updates = DesktopUpdates.Current;
+        UpdateStatusText.Text = updates.Status;
+        CheckForUpdatesButton.IsEnabled = updates.CanCheckForUpdates;
+    }
+
+    private async void CheckForUpdatesClick(object? sender, RoutedEventArgs e)
+    {
+        var updates = DesktopUpdates.Current;
+        await updates.CheckAsync();
+        if (updates.IsUpdateReady && TopLevel.GetTopLevel(this) is MainWindow window)
+            window.ShowUpdateNotice();
+    }
+
+    public void OpenConnectionSettings() => Connections.SelectedSession.ShowConnectionSettings();
 
     private async void TemplateSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (updatingTemplateSelection || sender is not ListBox list || DataContext is not MainViewModel viewModel) return;
+        if (sender is not ListBox list || e.Source != list) return;
         var selected = list.SelectedItems?.OfType<string>().ToArray() ?? [];
+        ConnectSelectedTemplatesButton.Content = selected.Length >= 2
+            ? $"Подключить выбранные ({selected.Length})"
+            : null;
+        if (updatingTemplateSelection || DataContext is not MainViewModel viewModel) return;
+        Connections.InvalidateTemplateSelection();
         if (selected.Length != 1)
         {
             viewModel.IsTemplateEditorOpen = false;
@@ -91,17 +163,17 @@ public partial class MainView : UserControl
         }
         var name = selected[0];
         if (name == viewModel.SelectedConfiguration && viewModel.IsTemplateEditorOpen) return;
-        if (!await viewModel.OpenFromLibraryAsync(name))
-        {
-            updatingTemplateSelection = true;
-            try
-            {
-                list.SelectedItems?.Clear();
-                if (viewModel.SelectedConfiguration is { } previous && viewModel.SavedConfigurations.Contains(previous))
-                    list.SelectedItems?.Add(previous);
-            }
-            finally { updatingTemplateSelection = false; }
-        }
+        await Connections.OpenTemplateAsync(name);
+    }
+
+    private async void ConnectSelectedTemplatesClick(object? sender, RoutedEventArgs e)
+    {
+        var names = TemplatesList.SelectedItems?.OfType<string>().ToArray() ?? [];
+        if (names.Length < 2) return;
+        int version = ++batchConnectionVersion;
+        BatchConnectionStatus.Text = $"Подключение выбранных счётчиков ({names.Length})…";
+        var status = await Connections.ConnectTemplatesAsync(names);
+        if (version == batchConnectionVersion) BatchConnectionStatus.Text = status;
     }
 
     private async void LoadConfigurationClick(object? sender, RoutedEventArgs e) =>
@@ -133,7 +205,7 @@ public partial class MainView : UserControl
             else
             {
                 stream.Position = 0;
-                await viewModel.LoadConfigurationAsync(stream);
+                await Connections.ImportConfigurationAsync(stream);
             }
         }
         catch (System.Exception error)

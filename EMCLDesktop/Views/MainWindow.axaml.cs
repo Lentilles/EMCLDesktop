@@ -19,6 +19,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        DataContext = MainContent.Connections;
         Title = $"EMCL Desktop {ApplicationVersion.Current} — счётчик DLMS/COSEM";
         DesktopUpdates.Current.StatusChanged += OnUpdateStatusChanged;
         Closed += (_, _) => DesktopUpdates.Current.StatusChanged -= OnUpdateStatusChanged;
@@ -27,9 +28,16 @@ public partial class MainWindow : Window
     private void OnUpdateStatusChanged(object? sender, System.EventArgs e) =>
         Dispatcher.UIThread.Post(() =>
         {
-            if (!cleanupStarted && !updateNoticeDismissed && DesktopUpdates.Current.IsUpdateReady)
-                UpdateNotice.IsVisible = true;
+            if (!cleanupStarted && !updateNoticeDismissed)
+                UpdateNotice.IsVisible = DesktopUpdates.Current.IsUpdateReady;
         });
+
+    internal void ShowUpdateNotice()
+    {
+        if (cleanupStarted) return;
+        updateNoticeDismissed = false;
+        UpdateNotice.IsVisible = true;
+    }
 
     private void DismissUpdateNoticeClick(object? sender, RoutedEventArgs e)
     {
@@ -39,45 +47,58 @@ public partial class MainWindow : Window
 
     private async void ApplyUpdateClick(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is not MainViewModel vm || vm.IsBusy || vm.IsReading || cleanupStarted || updateInProgress) return;
+        var workspace = MainContent.Connections;
+        if (!workspace.CanApplyUpdate || cleanupStarted || updateInProgress) return;
         updateInProgress = true;
+        MainContent.IsEnabled = false;
         try
         {
-            await DesktopUpdates.ApplyAsync(DesktopUpdates.Current, vm);
+            await DesktopUpdates.ApplyAsync(DesktopUpdates.Current, workspace);
         }
         catch (OperationCanceledException)
         {
-            vm.Status = "Обновление отменено.";
+            workspace.SelectedSession.Status = "Обновление отменено.";
             return;
         }
         catch (Exception error)
         {
-            vm.ReportError($"Не удалось запустить обновление: {error.Message}");
+            workspace.SelectedSession.ReportError($"Не удалось запустить обновление: {error.Message}");
             return;
         }
         finally
         {
             updateInProgress = false;
+            MainContent.IsEnabled = true;
         }
         Close();
     }
 
-    public async Task RestoreAfterUpdateAsync(string path, bool reconnect)
+    public async Task RestoreAfterUpdateAsync(string path, string state)
     {
-        if (DataContext is not MainViewModel vm) return;
+        var workspace = MainContent.Connections;
         var fullPath = Path.GetFullPath(path);
         if (Path.GetDirectoryName(fullPath) != Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.GetTempPath())) ||
             !Path.GetFileName(fullPath).StartsWith("emcl-update-", StringComparison.Ordinal) ||
             !Path.GetFileName(fullPath).EndsWith(".json", StringComparison.Ordinal)) return;
+        updateInProgress = true;
+        MainContent.IsEnabled = false;
         try
         {
-            bool loaded;
             await using (var stream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.None))
-                loaded = await vm.LoadConfigurationAsync(stream);
-            if (loaded && reconnect) await vm.ReconnectAfterUpdateAsync();
+            {
+                if (state == DesktopUpdates.WorkspaceRestoreMode)
+                    await DesktopUpdates.RestoreWorkspaceAsync(stream, workspace);
+                else if (await workspace.SelectedSession.LoadConfigurationAsync(stream) && state == "connected")
+                    await workspace.SelectedSession.ReconnectAfterUpdateAsync();
+            }
         }
-        catch (Exception error) { vm.Status = $"Не удалось восстановить состояние после обновления: {error.Message}"; }
-        finally { DesktopUpdates.DeleteSnapshot(fullPath); }
+        catch (Exception error) { workspace.SelectedSession.ReportError($"Не удалось восстановить состояние после обновления: {error.Message}"); }
+        finally
+        {
+            DesktopUpdates.DeleteSnapshot(fullPath);
+            updateInProgress = false;
+            MainContent.IsEnabled = true;
+        }
     }
 
     public void OpenConnectionSettings() => MainContent.OpenConnectionSettings();
@@ -86,20 +107,20 @@ public partial class MainWindow : Window
     {
         base.OnClosing(e);
         if (updateInProgress) { e.Cancel = true; return; }
-        if (e.Cancel || closingAfterCleanup || DataContext is not MainViewModel viewModel)
-            return;
+        if (e.Cancel || closingAfterCleanup) return;
 
         e.Cancel = true;
         if (cleanupStarted) return;
         cleanupStarted = true;
-        _ = CloseAfterCleanupAsync(viewModel);
+        MainContent.IsEnabled = false;
+        _ = CloseAfterCleanupAsync(MainContent.Connections);
     }
 
-    private async System.Threading.Tasks.Task CloseAfterCleanupAsync(MainViewModel viewModel)
+    private async Task CloseAfterCleanupAsync(ConnectionWorkspaceViewModel workspace)
     {
         try
         {
-            await viewModel.DisposeAsync();
+            await workspace.DisposeAsync();
         }
         catch (System.Exception)
         {
