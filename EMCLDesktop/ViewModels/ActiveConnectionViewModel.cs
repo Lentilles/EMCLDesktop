@@ -5,29 +5,47 @@ namespace EMCLDesktop.ViewModels;
 
 public sealed partial class ActiveConnectionViewModel : ViewModelBase
 {
+    private string endpoint;
+
     internal ActiveConnectionViewModel(MainViewModel session, string endpoint)
     {
         Session = session;
         TemplateName = session.SelectedConfiguration;
-        Name = TemplateName ?? endpoint;
-        Initials = GetInitials(Name);
-        Endpoint = endpoint;
+        this.endpoint = endpoint;
     }
 
     internal MainViewModel Session { get; }
-    internal string? TemplateName { get; }
-    public string Name { get; }
-    public string Initials { get; }
-    private string Endpoint { get; }
-    public string Description => TemplateName is null ? $"{Name} · {Session.ConnectionState}"
-        : $"{Name} · {Endpoint} · {Session.ConnectionState}";
+    internal string? TemplateName { get; private set; }
+    internal bool ConnectionFailed { get; set; }
+    public string Name => TemplateName ?? endpoint;
+    public string Initials => GetInitials(Name);
+    public string Description
+    {
+        get
+        {
+            string state = HasConnectionError ? "Ошибка подключения" : Session.ConnectionState;
+            return TemplateName is null ? $"{Name} · {state}" : $"{Name} · {endpoint} · {state}";
+        }
+    }
+
     public bool IsConnecting => Session.IsConnecting;
+    public bool HasConnectionError => ConnectionFailed && !IsConnecting;
     [ObservableProperty] public partial bool IsSelected { get; internal set; }
+
+    internal void UpdateIdentity(string endpoint)
+    {
+        TemplateName = Session.SelectedConfiguration;
+        this.endpoint = endpoint;
+        OnPropertyChanged(nameof(Name));
+        OnPropertyChanged(nameof(Initials));
+        OnPropertyChanged(nameof(Description));
+    }
 
     internal void RefreshConnectionState()
     {
         OnPropertyChanged(nameof(Description));
         OnPropertyChanged(nameof(IsConnecting));
+        OnPropertyChanged(nameof(HasConnectionError));
     }
 
     private static string GetInitials(string name)

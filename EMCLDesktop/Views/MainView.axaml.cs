@@ -81,6 +81,12 @@ public partial class MainView : UserControl
             Connections.SelectConnection(connection);
     }
 
+    private async void CloseConnectionClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is MenuItem { DataContext: ActiveConnectionViewModel connection })
+            await Connections.CloseConnectionAsync(connection);
+    }
+
     private async void AboutClick(object? sender, RoutedEventArgs e)
     {
         if (sender is not Control source) return;

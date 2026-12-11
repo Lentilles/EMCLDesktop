@@ -1049,7 +1049,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
             }
             cancellationToken.ThrowIfCancellationRequested();
             attemptedOptions = ParseOptions();
-            ActiveConnection = new(this, attemptedOptions.Endpoint);
+            ShowConnectionAttempt(attemptedOptions.Endpoint);
             trace.BeginConnection($"{attemptedOptions.Framing}/{attemptedOptions.Transport}");
             trace.Add($"Подключение к {attemptedOptions.Endpoint}, " +
                       $"{attemptedOptions.Framing}, клиент={attemptedOptions.ClientAddress}, " +
@@ -1133,14 +1133,28 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
         finally
         {
             if (!cancellationToken.IsCancellationRequested)
+            {
                 trace.Add($"Подключение {(IsConnected ? "успешно" : "не выполнено")}");
-            if (!IsConnected) ActiveConnection = null;
+                if (attemptedOptions is null)
+                    ShowConnectionAttempt(IsSerial ? SerialPortName.Trim() : $"{Host.Trim()}:{TcpPort.Trim()}");
+                if (ActiveConnection is { } tile) tile.ConnectionFailed = !IsConnected;
+            }
+            else if (!IsConnected && ActiveConnection?.ConnectionFailed != true)
+            {
+                ActiveConnection = null;
+            }
             connectionCancellation = null;
             IsConnecting = false;
             connecting = null;
             IsBusy = false;
             finished.TrySetResult();
         }
+    }
+
+    private void ShowConnectionAttempt(string endpoint)
+    {
+        if (ActiveConnection is { } tile) tile.UpdateIdentity(endpoint);
+        else ActiveConnection = new(this, endpoint);
     }
 
     [RelayCommand]

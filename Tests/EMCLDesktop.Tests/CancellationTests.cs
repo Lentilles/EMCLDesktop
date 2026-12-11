@@ -154,6 +154,49 @@ public class CancellationTests
     }
 
     [Fact]
+    public async Task FailedConnection_StaysInSidebarUntilClosed()
+    {
+        using var deadline = new CancellationTokenSource(Deadline);
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        await using var workspace = new ConnectionWorkspaceViewModel();
+        var session = workspace.SelectedSession;
+        session.Host = IPAddress.Loopback.ToString();
+        session.TcpPort = ((IPEndPoint)listener.LocalEndpoint).Port.ToString();
+        session.Framing = "Wrapper";
+
+        var connecting = session.ToggleConnectionCommand.ExecuteAsync(null);
+        using (var peer = await listener.AcceptTcpClientAsync(deadline.Token))
+        {
+            var connectingTile = Assert.Single(workspace.ActiveConnections);
+            Assert.True(connectingTile.IsConnecting);
+            Assert.False(connectingTile.HasConnectionError);
+        }
+        await connecting.WaitAsync(deadline.Token);
+
+        var failedTile = Assert.Single(workspace.ActiveConnections);
+        Assert.False(session.IsConnected);
+        Assert.True(failedTile.HasConnectionError);
+        Assert.Contains("Ошибка подключения", failedTile.Description);
+
+        var draft = workspace.OpenNewConnection();
+        Assert.NotSame(session, draft);
+        Assert.Same(failedTile, Assert.Single(workspace.ActiveConnections));
+        workspace.SelectConnection(failedTile);
+        Assert.Same(session, workspace.SelectedSession);
+        Assert.True(session.IsConnectionSettingsTab);
+
+        session.TcpPort = "invalid";
+        await session.ToggleConnectionCommand.ExecuteAsync(null).WaitAsync(deadline.Token);
+        Assert.Same(failedTile, Assert.Single(workspace.ActiveConnections));
+        Assert.True(failedTile.HasConnectionError);
+
+        await workspace.CloseConnectionAsync(failedTile).WaitAsync(deadline.Token);
+        Assert.Empty(workspace.ActiveConnections);
+        Assert.Same(draft, workspace.SelectedSession);
+    }
+
+    [Fact]
     public async Task ConnectTemplates_SkipsConnectedMeterAndReportsEachFailedTemplate()
     {
         await using var workspace = new ConnectionWorkspaceViewModel();

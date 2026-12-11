@@ -50,10 +50,17 @@
                                 <Button Classes="navigation connection-tile" Classes.selected="{Binding IsSelected}"
                                         Click="SelectConnectionClick" ToolTip.Tip="{Binding Description}" ToolTip.Placement="Right"
                                         AutomationProperties.Name="{Binding Description}">
+                                    <Button.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="Закрыть" Click="CloseConnectionClick" />
+                                        </ContextMenu>
+                                    </Button.ContextMenu>
                                     <Grid RowDefinitions="Auto,4">
                                         <TextBlock Text="{Binding Initials}" />
                                         <Ellipse Grid.Row="1" Width="4" Height="4" HorizontalAlignment="Center"
                                                  Fill="{Binding $parent[Button].Foreground}" IsVisible="{Binding IsConnecting}" />
+                                        <Ellipse Grid.Row="1" Width="4" Height="4" HorizontalAlignment="Center"
+                                                 Fill="{StaticResource Danger}" IsVisible="{Binding HasConnectionError}" />
                                     </Grid>
                                 </Button>
                             </DataTemplate>

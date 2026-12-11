@@ -34,7 +34,7 @@ public sealed partial class ConnectionWorkspaceViewModel : ViewModelBase, IAsync
         sessions.All(session => session.CanEditConfiguration && !session.IsOperationInProgress);
 
     private static bool CanReuseDraft(MainViewModel session) =>
-        session.CanEditConnectionSettings && !session.IsOperationInProgress;
+        session.ActiveConnection is null && session.CanEditConnectionSettings && !session.IsOperationInProgress;
 
     public MainViewModel OpenNewConnection()
     {
@@ -53,9 +53,26 @@ public sealed partial class ConnectionWorkspaceViewModel : ViewModelBase, IAsync
     {
         if (disposing || !activeConnections.Contains(connection)) return;
         InvalidateTemplateSelection();
-        if (connection.IsConnecting) connection.Session.ShowConnectionSettings();
+        if (connection.IsConnecting || connection.HasConnectionError) connection.Session.ShowConnectionSettings();
         else connection.Session.ShowObjects();
         SelectSession(connection.Session);
+    }
+
+    public async Task CloseConnectionAsync(ActiveConnectionViewModel connection)
+    {
+        if (disposing || !activeConnections.Remove(connection)) return;
+        InvalidateTemplateSelection();
+        var session = connection.Session;
+        session.PropertyChanged -= SessionPropertyChanged;
+        sessions.Remove(session);
+        if (ReferenceEquals(draft, session)) draft = null;
+        if (ReferenceEquals(selectedSession, session))
+            SelectSession(draft ?? activeConnections.FirstOrDefault()?.Session ?? (draft = CreateSession()));
+
+        var cleanup = CloseSessionAsync(session);
+        closingSessions.Add(cleanup);
+        OnPropertyChanged(nameof(CanApplyUpdate));
+        await cleanup;
     }
 
     [RelayCommand]
@@ -120,7 +137,7 @@ public sealed partial class ConnectionWorkspaceViewModel : ViewModelBase, IAsync
         try
         {
             bool loaded = await request.Loaded;
-            if (disposing || version != templateSelectionVersion) return false;
+            if (disposing || version != templateSelectionVersion || !sessions.Contains(request.Session)) return false;
             var session = request.Session;
             if (!loaded)
             {
@@ -169,10 +186,12 @@ public sealed partial class ConnectionWorkspaceViewModel : ViewModelBase, IAsync
             if (request.Connecting || session.IsConnected || session.IsConnecting) return (true, null);
             started = request.Connecting = true;
             if (!await request.Loaded) return (false, $"{name} — {session.Status}");
-            if (disposing) return (false, $"{name} — подключение отменено.");
+            if (disposing || !sessions.Contains(session)) return (false, $"{name} — подключение отменено.");
             if (session.IsConnected || session.IsConnecting) return (true, null);
-            if (!CanReuseDraft(session)) return (false, $"{name} — дождитесь завершения текущей операции.");
+            if (!session.CanEditConnectionSettings || session.IsOperationInProgress)
+                return (false, $"{name} — дождитесь завершения текущей операции.");
             await session.ConnectAsync();
+            if (disposing || !sessions.Contains(session)) return (false, $"{name} — подключение отменено.");
             return (false, session.IsConnected ? null : $"{name} — {session.Status}");
         }
         finally
