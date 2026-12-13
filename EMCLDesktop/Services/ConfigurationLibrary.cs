@@ -93,5 +93,23 @@ internal sealed class ConfigurationLibrary(string directory)
     }
 
     public Task<byte[]> ReadAsync(string name) => File.ReadAllBytesAsync(PathFor(name));
+    public void Rename(string oldName, string newName)
+    {
+        string source = PathFor(oldName);
+        string destination = PathFor(newName);
+        if (oldName == newName) return;
+        if (List().Any(name => !string.Equals(name, oldName, StringComparison.Ordinal) &&
+            string.Equals(name, newName, StringComparison.OrdinalIgnoreCase)))
+            throw new ArgumentException("Шаблон с таким названием уже существует.");
+        // A temporary name also permits changing only the letter case on case-insensitive file systems.
+        if (string.Equals(oldName, newName, StringComparison.OrdinalIgnoreCase))
+        {
+            string temporary = Path.Combine(directory, $".{Guid.NewGuid():N}.tmp");
+            File.Move(source, temporary);
+            try { File.Move(temporary, destination); }
+            catch { File.Move(temporary, source); throw; }
+        }
+        else File.Move(source, destination);
+    }
     public void Delete(string name) => File.Delete(PathFor(name));
 }

@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using EMCLDesktop.Services;
 
 namespace EMCLDesktop.ViewModels;
 
@@ -17,6 +18,7 @@ public sealed partial class ConnectionWorkspaceViewModel : ViewModelBase, IAsync
     private int templateSelectionVersion;
     private bool addingTemplate;
     private bool disposing;
+    private string[] selectedTemplateNames = [];
 
     public ConnectionWorkspaceViewModel()
     {
@@ -29,12 +31,111 @@ public sealed partial class ConnectionWorkspaceViewModel : ViewModelBase, IAsync
     public ObservableCollection<string> SavedConfigurations { get; } = [];
     public ReadOnlyObservableCollection<ActiveConnectionViewModel> ActiveConnections { get; }
     public MainViewModel SelectedSession => selectedSession;
+    [ObservableProperty] public partial int TemplateChangesVersion { get; private set; }
+    public bool HasTemplateChanges(string name) => sessions.Any(session => session.HasUnsavedTemplateChanges &&
+        string.Equals(session.SelectedConfiguration, name, StringComparison.OrdinalIgnoreCase));
+    public bool CanRevertSelectedTemplates => !IsTemplateBatchActionRunning && sessions.Any(session =>
+        session.HasUnsavedTemplateChanges && session.CanEditConnectionSettings &&
+        selectedTemplateNames.Contains(session.SelectedConfiguration, StringComparer.OrdinalIgnoreCase));
+    public bool CanApplyTemplateActions => !IsTemplateBatchActionRunning &&
+        (HasMultipleTemplatesSelected || SelectedSession.CanEditConfiguration);
+    [ObservableProperty] public partial bool IsTemplateBatchActionRunning { get; private set; }
+    partial void OnIsTemplateBatchActionRunningChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanRevertSelectedTemplates));
+        OnPropertyChanged(nameof(CanApplyTemplateActions));
+    }
+    partial void OnHasMultipleTemplatesSelectedChanged(bool value) => OnPropertyChanged(nameof(CanApplyTemplateActions));
+
+    public void SetSelectedTemplates(IEnumerable<string> names)
+    {
+        selectedTemplateNames = names.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        HasMultipleTemplatesSelected = selectedTemplateNames.Length >= 2;
+        OnPropertyChanged(nameof(CanRevertSelectedTemplates));
+    }
+
+    public async Task<string> ApplyToSelectedTemplatesAsync(IEnumerable<string> names, string action)
+    {
+        if (disposing || IsTemplateBatchActionRunning) return "Дождитесь завершения текущего действия.";
+        var selected = names.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        int completed = 0;
+        IsTemplateBatchActionRunning = true;
+        try
+        {
+            foreach (var name in selected)
+            {
+                if (templateRequests.ContainsKey(name)) continue;
+                var matching = sessions.Where(session => string.Equals(session.SelectedConfiguration, name, StringComparison.OrdinalIgnoreCase)).ToArray();
+                if (action == "delete")
+                {
+                    if (matching.Any(session => !session.CanEditConfiguration || session.IsOperationInProgress))
+                    {
+                        continue;
+                    }
+                    try
+                    {
+                        if (!SavedConfigurations.Contains(name, StringComparer.OrdinalIgnoreCase)) throw new FileNotFoundException("Шаблон не найден.");
+                        ConfigurationLibrary.Default.Delete(name);
+                        foreach (var session in matching) session.DetachDeletedTemplate();
+                        completed++;
+                    }
+                    catch (Exception error) { Trace.WriteLine($"Не удалось удалить шаблон «{name}»: {error}"); }
+                    continue;
+                }
+                var changed = matching.Where(session => session.HasUnsavedTemplateChanges).ToArray();
+                if (changed.Length == 0) { completed++; continue; }
+                if (changed.Length > 1) continue;
+                var current = changed[0];
+                if (!current.CanEditConfiguration || current.IsOperationInProgress || (action == "revert" && !current.CanEditConnectionSettings))
+                {
+                    continue;
+                }
+                if (action == "save") await current.SaveToLibraryCommand.ExecuteAsync(null);
+                else await current.RevertTemplateCommand.ExecuteAsync(null);
+                if (!current.HasUnsavedTemplateChanges) completed++;
+            }
+            if (action == "delete") selectedSession.RefreshTemplates();
+        }
+        finally { IsTemplateBatchActionRunning = false; }
+        string verb = action switch { "save" => "Сохранено", "revert" => "Отменены изменения", _ => "Удалено" };
+        string result = $"{verb}: {completed}/{selected.Length} счётчиков.";
+        selectedSession.Status = result;
+        return result;
+    }
+
+    public async Task SaveAllTemplatesAsync()
+    {
+        foreach (var session in sessions.Where(session => (session.HasUnsavedTemplateChanges &&
+                     session.SelectedConfiguration is not null) || (session.IsNewTemplate && session.IsTemplateEditorOpen)).ToArray())
+            if (session.CanEditConfiguration) await session.SaveToLibraryCommand.ExecuteAsync(null);
+    }
+
+    public void RenameTemplate(string oldName, string newName)
+    {
+        if (disposing || templateRequests.ContainsKey(oldName))
+            throw new InvalidOperationException("Дождитесь завершения открытия или подключения шаблона.");
+        newName = newName.Trim();
+        ConfigurationLibrary.Default.Rename(oldName, newName);
+        foreach (var session in sessions.Where(session =>
+                     string.Equals(session.SelectedConfiguration, oldName, StringComparison.OrdinalIgnoreCase)))
+        {
+            session.SelectedConfiguration = newName;
+            session.ConfigurationName = newName;
+        }
+        foreach (var tile in activeConnections.Where(tile =>
+                     string.Equals(tile.TemplateName, oldName, StringComparison.OrdinalIgnoreCase)))
+            tile.RenameTemplate(newName);
+        selectedSession.RefreshTemplates();
+        selectedSession.Status = $"Шаблон «{oldName}» переименован в «{newName}».";
+    }
     [ObservableProperty] public partial bool IsTemplateSelectionPending { get; private set; }
+    [ObservableProperty] public partial bool HasMultipleTemplatesSelected { get; set; }
     public bool CanApplyUpdate => !disposing && !addingTemplate && templateRequests.Count == 0 &&
         sessions.All(session => session.CanEditConfiguration && !session.IsOperationInProgress);
 
     private static bool CanReuseDraft(MainViewModel session) =>
-        session.ActiveConnection is null && session.CanEditConnectionSettings && !session.IsOperationInProgress;
+        session.ActiveConnection is null && session.CanEditConnectionSettings && !session.IsOperationInProgress &&
+        !session.HasUnsavedTemplateChanges;
 
     public MainViewModel OpenNewConnection()
     {
@@ -168,31 +269,29 @@ public sealed partial class ConnectionWorkspaceViewModel : ViewModelBase, IAsync
     public async Task<string> ConnectTemplatesAsync(IEnumerable<string> names)
     {
         var results = await Task.WhenAll(names.Distinct(StringComparer.OrdinalIgnoreCase).Select(ConnectTemplateAsync));
-        var failures = results.Select(result => result.Failure).OfType<string>().ToArray();
-        int skipped = results.Count(result => result.Skipped);
-        string status = $"Подключено: {results.Length - failures.Length - skipped} из {results.Length}.";
-        if (skipped > 0) status += $" Уже подключены или подключаются: {skipped}.";
-        return failures.Length == 0 ? status : $"{status}\n{string.Join('\n', failures)}";
+        string status = $"Подключено: {results.Count(result => result)}/{results.Length} счётчиков.";
+        selectedSession.Status = status;
+        return status;
     }
 
-    private async Task<(bool Skipped, string? Failure)> ConnectTemplateAsync(string name)
+    private async Task<bool> ConnectTemplateAsync(string name)
     {
-        if (disposing) return (false, $"{name} — подключение отменено.");
+        if (disposing) return false;
         var request = AcquireTemplate(name);
         var session = request.Session;
         bool started = false;
         try
         {
-            if (request.Connecting || session.IsConnected || session.IsConnecting) return (true, null);
+            if (request.Connecting || session.IsConnected || session.IsConnecting) return session.IsConnected;
             started = request.Connecting = true;
-            if (!await request.Loaded) return (false, $"{name} — {session.Status}");
-            if (disposing || !sessions.Contains(session)) return (false, $"{name} — подключение отменено.");
-            if (session.IsConnected || session.IsConnecting) return (true, null);
+            if (!await request.Loaded) return false;
+            if (disposing || !sessions.Contains(session)) return false;
+            if (session.IsConnected || session.IsConnecting) return session.IsConnected;
             if (!session.CanEditConnectionSettings || session.IsOperationInProgress)
-                return (false, $"{name} — дождитесь завершения текущей операции.");
+                return false;
             await session.ConnectAsync();
-            if (disposing || !sessions.Contains(session)) return (false, $"{name} — подключение отменено.");
-            return (false, session.IsConnected ? null : $"{name} — {session.Status}");
+            if (disposing || !sessions.Contains(session)) return false;
+            return session.IsConnected;
         }
         finally
         {
@@ -278,12 +377,17 @@ public sealed partial class ConnectionWorkspaceViewModel : ViewModelBase, IAsync
         foreach (var tile in activeConnections)
             tile.IsSelected = ReferenceEquals(tile.Session, session);
         OnPropertyChanged(nameof(SelectedSession));
+        OnPropertyChanged(nameof(CanApplyTemplateActions));
         RetireInactiveSessions();
     }
 
     private void SessionPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (sender is not MainViewModel session || disposing) return;
+        if (e.PropertyName is nameof(MainViewModel.HasUnsavedTemplateChanges) or nameof(MainViewModel.SelectedConfiguration))
+            TemplateChangesVersion++;
+        if (e.PropertyName is nameof(MainViewModel.HasUnsavedTemplateChanges) or nameof(MainViewModel.SelectedConfiguration)
+            or nameof(MainViewModel.CanEditConnectionSettings)) OnPropertyChanged(nameof(CanRevertSelectedTemplates));
         if (e.PropertyName == nameof(MainViewModel.ActiveConnection))
         {
             if (session.ActiveConnection is { } tile)
@@ -304,7 +408,10 @@ public sealed partial class ConnectionWorkspaceViewModel : ViewModelBase, IAsync
         if (e.PropertyName == nameof(MainViewModel.IsOperationInProgress) && !session.IsOperationInProgress)
             RetireInactiveSessions();
         if (e.PropertyName is nameof(MainViewModel.CanEditConfiguration) or nameof(MainViewModel.IsOperationInProgress))
+        {
             OnPropertyChanged(nameof(CanApplyUpdate));
+            OnPropertyChanged(nameof(CanApplyTemplateActions));
+        }
     }
 
     private void RetireInactiveSessions()

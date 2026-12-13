@@ -1,11 +1,70 @@
 using System.Text;
 using EMCLDesktop.Services;
+using EMCLDesktop.ViewModels;
 using Xunit;
 
 namespace EMCLDesktop.Tests;
 
 public sealed class ConfigurationLibraryTests
 {
+    [Fact]
+    public async Task BatchRevertSkipsConnectedSessionAndReportsUnchangedTemplates()
+    {
+        await using var workspace = new ConnectionWorkspaceViewModel();
+        var session = workspace.SelectedSession;
+        session.SelectedConfiguration = "Connected";
+        session.ResetTemplateChanges();
+        session.Host = "modified";
+        session.IsConnected = true;
+        workspace.SetSelectedTemplates(["Connected", "Unchanged"]);
+
+        Assert.False(workspace.CanRevertSelectedTemplates);
+        var result = await workspace.ApplyToSelectedTemplatesAsync(["Connected", "Unchanged"], "revert");
+        Assert.True(session.HasUnsavedTemplateChanges);
+        Assert.Equal("modified", session.Host);
+        Assert.Equal("Отменены изменения: 1/2 счётчиков.", result);
+    }
+
+    [Fact]
+    public async Task TemplateChangesTrackSettingsAndNestedOptionsAndClearWhenReverted()
+    {
+        await using var model = new MainViewModel();
+        model.ResetTemplateChanges();
+        var host = model.Host;
+        model.Host = "changed";
+        Assert.True(model.HasUnsavedTemplateChanges);
+        model.Host = host;
+        Assert.False(model.HasUnsavedTemplateChanges);
+        model.ConformanceOptions[0].IsSelected = !model.ConformanceOptions[0].IsSelected;
+        Assert.True(model.HasUnsavedTemplateChanges);
+        model.ConformanceOptions[0].IsSelected = !model.ConformanceOptions[0].IsSelected;
+        Assert.False(model.HasUnsavedTemplateChanges);
+        model.HdlcRetryEditor.IsEnabled = true;
+        Assert.True(model.HasUnsavedTemplateChanges);
+        model.HdlcRetryEditor.IsEnabled = false;
+        Assert.False(model.HasUnsavedTemplateChanges);
+    }
+
+    [Fact]
+    public async Task RenamePreservesContentAndRejectsDuplicateAndInvalidNames()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "emcl-rename-test-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var library = new ConfigurationLibrary(directory);
+            await library.SaveAsync("Meter", "{\"value\":1}"u8.ToArray());
+            await library.SaveAsync("Other", "{\"value\":2}"u8.ToArray());
+            Assert.Throws<ArgumentException>(() => library.Rename("Meter", "other"));
+            Assert.Throws<ArgumentException>(() => library.Rename("Meter", "../bad"));
+            library.Rename("Meter", "meter");
+            library.Rename("meter", "New name");
+            Assert.Equal("{\"value\":1}", Encoding.UTF8.GetString(await library.ReadAsync("New name")));
+            Assert.DoesNotContain("Meter", library.List());
+            Assert.Equal("{\"value\":2}", Encoding.UTF8.GetString(await library.ReadAsync("Other")));
+        }
+        finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
+    }
+
     [Fact]
     public async Task SavedEntriesRemainAvailableAndInvalidReplacementPreservesOriginal()
     {

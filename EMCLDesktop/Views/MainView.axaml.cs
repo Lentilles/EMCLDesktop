@@ -21,6 +21,7 @@ public partial class MainView : UserControl
     {
         InitializeComponent();
         ConnectionSettings.CurrentSectionChanged += SelectConnectionSettingsSection;
+        AddHandler(KeyDownEvent, TemplateShortcutKeyDown, RoutingStrategies.Tunnel);
         Connections.PropertyChanged += ConnectionsPropertyChanged;
         ShowSelectedSession();
     }
@@ -28,7 +29,18 @@ public partial class MainView : UserControl
     public ConnectionWorkspaceViewModel Connections { get; } = new();
     private MainViewModel? observedViewModel;
     private bool updatingTemplateSelection;
+    private int templateSelectionChangeVersion;
     private int batchConnectionVersion;
+
+    private async void TemplateShortcutKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (DialogOverlay.IsVisible || e.Key != Key.S || DataContext is not MainViewModel session) return;
+        var shortcut = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+        if ((e.KeyModifiers & shortcut) == 0 || (e.KeyModifiers & (KeyModifiers.Alt | (OperatingSystem.IsMacOS() ? KeyModifiers.Control : KeyModifiers.Meta))) != 0) return;
+        e.Handled = true;
+        if ((e.KeyModifiers & KeyModifiers.Shift) != 0) await Connections.SaveAllTemplatesAsync();
+        else await SaveSelectedTemplatesAsync();
+    }
 
     private void ConnectionsPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -187,23 +199,71 @@ public partial class MainView : UserControl
 
     public void OpenConnectionSettings() => Connections.SelectedSession.ShowConnectionSettings();
 
-    private async void TemplateSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    private void TemplateSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (sender is not ListBox list || e.Source != list) return;
+        int version = ++templateSelectionChangeVersion;
         var selected = list.SelectedItems?.OfType<string>().ToArray() ?? [];
-        ConnectSelectedTemplatesButton.Content = selected.Length >= 2
-            ? $"Подключить выбранные ({selected.Length})"
-            : null;
+        Connections.SetSelectedTemplates(selected);
         if (updatingTemplateSelection || DataContext is not MainViewModel viewModel) return;
         Connections.InvalidateTemplateSelection();
-        if (selected.Length != 1)
+        if (selected.Length == 0)
         {
             viewModel.IsTemplateEditorOpen = false;
             return;
         }
-        var name = selected[0];
+        if (selected.Length > 1 && selected.Contains(viewModel.SelectedConfiguration))
+        {
+            viewModel.IsTemplateEditorOpen = true;
+            return;
+        }
+        var name = selected.Length == 1 ? selected[0] : e.AddedItems.OfType<string>().LastOrDefault() ?? selected[^1];
         if (name == viewModel.SelectedConfiguration && viewModel.IsTemplateEditorOpen) return;
-        await Connections.OpenTemplateAsync(name);
+        // SelectionChanged can be raised while ListBox is still updating its selection.
+        // Opening a template may switch sessions and synchronise the same selection.
+        Dispatcher.UIThread.Post(async () =>
+        {
+            if (version != templateSelectionChangeVersion ||
+                !ReferenceEquals(DataContext, viewModel)) return;
+            await Connections.OpenTemplateAsync(name);
+        });
+    }
+
+    private async void SaveTemplatesClick(object? sender, RoutedEventArgs e) => await SaveSelectedTemplatesAsync();
+
+    private async System.Threading.Tasks.Task SaveSelectedTemplatesAsync()
+    {
+        var names = TemplatesList.SelectedItems?.OfType<string>().ToArray() ?? [];
+        if (names.Length < 2)
+        {
+            if (DataContext is MainViewModel session) await session.SaveToLibraryCommand.ExecuteAsync(null);
+            return;
+        }
+        BatchConnectionStatus.Text = await Connections.ApplyToSelectedTemplatesAsync(names, "save");
+    }
+
+    private async void DeleteTemplatesClick(object? sender, RoutedEventArgs e)
+    {
+        var names = TemplatesList.SelectedItems?.OfType<string>().ToArray() ?? [];
+        if (names.Length < 2)
+        {
+            if (DataContext is MainViewModel session) session.DeleteTemplateCommand.Execute(null);
+            return;
+        }
+        updatingTemplateSelection = true;
+        try { BatchConnectionStatus.Text = await Connections.ApplyToSelectedTemplatesAsync(names, "delete"); }
+        finally { updatingTemplateSelection = false; }
+    }
+
+    private async void RevertTemplatesClick(object? sender, RoutedEventArgs e)
+    {
+        var names = TemplatesList.SelectedItems?.OfType<string>().ToArray() ?? [];
+        if (names.Length < 2)
+        {
+            if (DataContext is MainViewModel session) await session.RevertTemplateCommand.ExecuteAsync(null);
+            return;
+        }
+        BatchConnectionStatus.Text = await Connections.ApplyToSelectedTemplatesAsync(names, "revert");
     }
 
     private async void ConnectSelectedTemplatesClick(object? sender, RoutedEventArgs e)
@@ -212,8 +272,54 @@ public partial class MainView : UserControl
         if (names.Length < 2) return;
         int version = ++batchConnectionVersion;
         BatchConnectionStatus.Text = $"Подключение выбранных счётчиков ({names.Length})…";
-        var status = await Connections.ConnectTemplatesAsync(names);
-        if (version == batchConnectionVersion) BatchConnectionStatus.Text = status;
+        ConnectMultipleTemplatesButton.IsEnabled = false;
+        try
+        {
+            var status = await Connections.ConnectTemplatesAsync(names);
+            if (version == batchConnectionVersion) BatchConnectionStatus.Text = status;
+        }
+        finally { ConnectMultipleTemplatesButton.IsEnabled = true; }
+    }
+
+    private void RenameTemplateClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuItem { DataContext: string oldName } || DataContext is not MainViewModel) return;
+        var input = new TextBox { Text = oldName, PlaceholderText = "Название шаблона" };
+        var error = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap, IsVisible = false };
+        var save = new Button { Content = "Сохранить", Classes = { "primary" } };
+        var cancel = new Button { Content = "Отмена", Classes = { "secondary" } };
+        var actions = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8, Children = { cancel, save } };
+        var dialog = new StackPanel { Spacing = 12, Children =
+        {
+            new TextBlock { Text = "Переименовать шаблон", Classes = { "section-title" } }, input, error, actions
+        } };
+        cancel.Click += (_, _) => CloseObjectDialog();
+        save.Click += (_, _) =>
+        {
+            var selection = TemplatesList.SelectedItems?.OfType<string>().ToArray() ?? [];
+            updatingTemplateSelection = true;
+            try
+            {
+                Connections.RenameTemplate(oldName, input.Text ?? "");
+                TemplatesList.SelectedItems?.Clear();
+                foreach (var name in selection)
+                {
+                    var selected = name == oldName ? (input.Text ?? "").Trim() : name;
+                    if (Connections.SavedConfigurations.Contains(selected)) TemplatesList.SelectedItems?.Add(selected);
+                }
+                CloseObjectDialog();
+            }
+            catch (System.Exception exception)
+            {
+                error.Text = exception.Message;
+                error.IsVisible = true;
+            }
+            finally { updatingTemplateSelection = false; }
+        };
+        input.KeyDown += (_, args) => { if (args.Key == Key.Enter) { save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); args.Handled = true; } };
+        ShowObjectDialog(dialog, TemplatesList, 420);
+        input.Focus();
+        input.SelectAll();
     }
 
     private async void LoadConfigurationClick(object? sender, RoutedEventArgs e) =>

@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:converters="using:Avalonia.Data.Converters"
+             xmlns:appconverters="using:EMCLDesktop.Converters"
              xmlns:vm="using:EMCLDesktop.ViewModels"
              xmlns:views="using:EMCLDesktop.Views"
              x:Class="EMCLDesktop.Views.MainView"
@@ -22,9 +23,9 @@
 
     <Grid>
     <Grid x:Name="Workspace" ColumnDefinitions="56,*" RowDefinitions="*,Auto" Background="{StaticResource Background-1}">
-        <Border Grid.RowSpan="2" Background="{StaticResource Background-4}" BorderBrush="{StaticResource Border-Default}" BorderThickness="{StaticResource BorderWidth-Right}" Padding="{StaticResource Padding-7-8-8-12}">
-            <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="{StaticResource Space-4}">
-                <StackPanel Spacing="{StaticResource Space-4}">
+        <Border Grid.RowSpan="2" Background="{StaticResource Background-4}" BorderBrush="{StaticResource Border-Default}" BorderThickness="{StaticResource BorderWidth-Right}">
+            <Grid RowDefinitions="Auto,Auto,*,Auto,Auto">
+                <StackPanel>
                     <Button Classes="navigation sidebar-icon" Classes.selected="{Binding IsObjectsTab}" Tag="0" Click="NavigateClick"
                             ToolTip.Tip="Объекты" ToolTip.Placement="Right" AutomationProperties.Name="Объекты">
                         <Path Data="M 1,1 H 9 V 9 H 1 Z M 15,1 H 23 V 9 H 15 Z M 1,15 H 9 V 23 H 1 Z M 15,15 H 23 V 23 H 15 Z" />
@@ -38,12 +39,12 @@
                         <Path Data="M 1,13 H 6 L 10,3 L 14,23 L 18,13 H 24" />
                     </Button>
                 </StackPanel>
-                <Border Grid.Row="1" Height="1" Background="{StaticResource Border-Subtle}" Margin="{StaticResource Margin-4-8}" />
+                <Border Grid.Row="1" Height="1" Margin="8,8" Background="{StaticResource Border-Subtle}" />
                 <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled"
                               VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Активные подключения">
                     <ItemsControl ItemsSource="{Binding #MainContentView.Connections.ActiveConnections}" VerticalAlignment="Top">
                         <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate><StackPanel Spacing="{StaticResource Space-4}" /></ItemsPanelTemplate>
+                            <ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:ActiveConnectionViewModel">
@@ -67,8 +68,8 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </ScrollViewer>
-                <Border Grid.Row="3" Height="1" Background="{StaticResource Border-Subtle}" Margin="{StaticResource Margin-4-8}" />
-                <StackPanel Grid.Row="4" Spacing="{StaticResource Space-4}">
+                <Border Grid.Row="3" Height="1" Margin="8,8" Background="{StaticResource Border-Subtle}" />
+                <StackPanel Grid.Row="4">
                     <Button Classes="navigation sidebar-icon" Click="NewConnectionClick"
                             ToolTip.Tip="Новое подключение" ToolTip.Placement="Right" AutomationProperties.Name="Новое подключение">
                         <Path Data="M 12,3 V 21 M 3,12 H 21" />
@@ -88,9 +89,20 @@
                     </Button>
                     <Button Classes="connection-action sidebar-icon" Classes.connected="{Binding IsConnected}"
                             Command="{Binding ToggleConnectionCommand}"
+                            IsVisible="{Binding !#MainContentView.Connections.HasMultipleTemplatesSelected}"
                             IsEnabled="{Binding !#MainContentView.Connections.IsTemplateSelectionPending}"
                             ToolTip.Tip="{Binding ConnectionActionText}" ToolTip.Placement="Right"
                             AutomationProperties.Name="{Binding ConnectionActionText}">
+                        <Viewbox Width="20" Height="20">
+                            <Path Width="24" Height="24" Stretch="None"
+                                  Data="M 8,1 V 7 M 16,1 V 7 M 5,7 H 19 V 11 A 7,7 0 0 1 5,11 Z M 12,18 V 23" />
+                        </Viewbox>
+                    </Button>
+                    <Button x:Name="ConnectMultipleTemplatesButton" Classes="connection-action sidebar-icon"
+                            IsVisible="{Binding #MainContentView.Connections.HasMultipleTemplatesSelected}"
+                            Click="ConnectSelectedTemplatesClick"
+                            ToolTip.Tip="Подключить выбранные счётчики" ToolTip.Placement="Right"
+                            AutomationProperties.Name="Подключить выбранные счётчики">
                         <Viewbox Width="20" Height="20">
                             <Path Width="24" Height="24" Stretch="None"
                                   Data="M 8,1 V 7 M 16,1 V 7 M 5,7 H 19 V 11 A 7,7 0 0 1 5,11 Z M 12,18 V 23" />
@@ -557,13 +569,25 @@
                                          SelectionChanged="TemplateSelectionChanged">
                                     <ListBox.ItemTemplate>
                                         <DataTemplate x:DataType="x:String">
-                                            <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+                                            <Border Background="Transparent" HorizontalAlignment="Stretch">
+                                                <Border.ContextMenu>
+                                                    <ContextMenu>
+                                                        <MenuItem Header="Переименовать" Click="RenameTemplateClick" />
+                                                    </ContextMenu>
+                                                </Border.ContextMenu>
+                                                <TextBlock TextWrapping="Wrap">
+                                                    <TextBlock.Text>
+                                                        <MultiBinding Converter="{x:Static appconverters:TemplateNameConverter.Instance}">
+                                                            <Binding />
+                                                            <Binding Path="#MainContentView.Connections" />
+                                                            <Binding Path="#MainContentView.Connections.TemplateChangesVersion" />
+                                                        </MultiBinding>
+                                                    </TextBlock.Text>
+                                                </TextBlock>
+                                            </Border>
                                         </DataTemplate>
                                     </ListBox.ItemTemplate>
                                 </ListBox>
-                                <Button x:Name="ConnectSelectedTemplatesButton" Classes="primary template-action"
-                                        IsVisible="{Binding $self.Content, Converter={x:Static converters:ObjectConverters.IsNotNull}, FallbackValue=False}"
-                                        HorizontalAlignment="Stretch" Click="ConnectSelectedTemplatesClick" />
                                 <TextBlock x:Name="BatchConnectionStatus" Classes="muted" TextWrapping="Wrap"
                                            FontSize="{StaticResource FontSize-Caption}"
                                            IsVisible="{Binding #BatchConnectionStatus.Text, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}" />
@@ -574,11 +598,26 @@
                             <StackPanel Spacing="{StaticResource Space-8}" IsVisible="{Binding IsTemplateEditorOpen}">
                                 <TextBox Text="{Binding ConfigurationName}" PlaceholderText="Название шаблона"
                                          AutomationProperties.Name="Название шаблона" IsVisible="{Binding IsNewTemplate}" />
-                                <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource Space-8}">
-                                    <Button Grid.Column="0" Classes="secondary template-action" Content="Удалить" Command="{Binding DeleteTemplateCommand}"
-                                            IsVisible="{Binding CanDeleteTemplate}" IsEnabled="{Binding CanEditConfiguration}" HorizontalAlignment="Stretch" />
-                                    <Button Grid.Column="1" Classes="primary template-action" Content="Сохранить" Command="{Binding SaveToLibraryCommand}"
-                                            IsVisible="{Binding !IsNewTemplate}" IsEnabled="{Binding CanEditConfiguration}" HorizontalAlignment="Stretch" />
+                                <Grid ColumnDefinitions="*,*,40" ColumnSpacing="{StaticResource Space-8}">
+                                    <Button Grid.Column="0" Classes="secondary template-action" Content="Удалить" Click="DeleteTemplatesClick"
+                                            IsVisible="{Binding CanDeleteTemplate}" IsEnabled="{Binding #MainContentView.Connections.CanApplyTemplateActions}" HorizontalAlignment="Stretch" />
+                                    <Button Grid.Column="1" Classes="primary template-action" Content="Сохранить" Click="SaveTemplatesClick"
+                                            IsVisible="{Binding !IsNewTemplate}" IsEnabled="{Binding #MainContentView.Connections.CanApplyTemplateActions}" HorizontalAlignment="Stretch" />
+                                    <Button Grid.Column="2" Classes="secondary template-action" Content="↶" Click="RevertTemplatesClick"
+                                            IsVisible="{Binding !#MainContentView.Connections.HasMultipleTemplatesSelected}"
+                                            ToolTip.Tip="Отменить изменения шаблона (доступно после отключения)" AutomationProperties.Name="Отменить изменения шаблона">
+                                        <Button.IsEnabled>
+                                            <MultiBinding Converter="{x:Static converters:BoolConverters.And}">
+                                                <Binding Path="HasUnsavedTemplateChanges" />
+                                                <Binding Path="CanEditConnectionSettings" />
+                                            </MultiBinding>
+                                        </Button.IsEnabled>
+                                    </Button>
+                                    <Button Grid.Column="2" Classes="secondary template-action" Content="↶" Click="RevertTemplatesClick"
+                                            IsVisible="{Binding #MainContentView.Connections.HasMultipleTemplatesSelected}"
+                                            IsEnabled="{Binding #MainContentView.Connections.CanRevertSelectedTemplates}"
+                                            ToolTip.Tip="Отменить изменения выбранных шаблонов (для отключённых счётчиков)"
+                                            AutomationProperties.Name="Отменить изменения выбранных шаблонов" />
                                     <Button Grid.ColumnSpan="2" Classes="primary template-action" Content="Сохранить" Command="{Binding SaveToLibraryCommand}"
                                             IsVisible="{Binding IsNewTemplate}" IsEnabled="{Binding CanEditConfiguration}" HorizontalAlignment="Stretch" />
                                 </Grid>

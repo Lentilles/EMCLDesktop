@@ -44,6 +44,8 @@ public partial class MainViewModel
         SelectedConfiguration = null;
         ConfigurationName = "";
         IsNewTemplate = true;
+        savedTemplateState = null;
+        HasUnsavedTemplateChanges = false;
         IsTemplateEditorOpen = true;
         Status = "Новый шаблон использует текущие параметры и дерево. Укажите название и сохраните его.";
     }
@@ -51,7 +53,7 @@ public partial class MainViewModel
     [RelayCommand]
     private async Task SaveToLibraryAsync()
     {
-        if (!CanEditConfiguration || !IsTemplateEditorOpen) return;
+        if (!CanEditConfiguration || (!IsTemplateEditorOpen && SelectedConfiguration is null)) return;
         try
         {
             var name = IsNewTemplate ? ConfigurationName.Trim() : SelectedConfiguration!;
@@ -67,6 +69,7 @@ public partial class MainViewModel
             ConfigurationName = name;
             IsNewTemplate = false;
             IsTemplateEditorOpen = true;
+            ResetTemplateChanges();
             Status = $"Шаблон «{name}» сохранён.";
         }
         catch (Exception error) { ReportError($"Не удалось сохранить шаблон: {error.Message}"); }
@@ -84,9 +87,28 @@ public partial class MainViewModel
             ConfigurationName = name;
             IsNewTemplate = false;
             IsTemplateEditorOpen = true;
+            ResetTemplateChanges();
             return true;
         }
         catch (Exception error) { ReportError($"Не удалось открыть шаблон: {error.Message}"); return false; }
+    }
+
+    [RelayCommand]
+    private async Task RevertTemplateAsync()
+    {
+        if (!HasUnsavedTemplateChanges || !CanEditConnectionSettings || SelectedConfiguration is not { } name) return;
+        if (await OpenFromLibraryAsync(name)) Status = $"Изменения шаблона «{name}» отменены.";
+    }
+
+    internal void DetachDeletedTemplate()
+    {
+        SelectedConfiguration = null;
+        IsTemplateEditorOpen = false;
+        IsNewTemplate = false;
+        ConfigurationName = "";
+        savedTemplateState = null;
+        HasUnsavedTemplateChanges = false;
+        ActiveConnection?.DetachTemplate();
     }
 
     public async Task<byte[]> ExportTemplatesAsync(IEnumerable<string> names) =>
@@ -99,6 +121,8 @@ public partial class MainViewModel
             var (imported, skipped) = await ConfigurationLibrary.Default.ImportAsync(bundle);
             SelectedConfiguration = null;
             IsTemplateEditorOpen = false;
+            savedTemplateState = null;
+            HasUnsavedTemplateChanges = false;
             RefreshSavedConfigurations();
             Status = $"Импортировано шаблонов: {imported}. Пропущено уже существующих: {skipped}.";
         }
@@ -118,6 +142,8 @@ public partial class MainViewModel
             ConfigurationLibrary.Default.Delete(name);
             SelectedConfiguration = null;
             IsTemplateEditorOpen = false;
+            savedTemplateState = null;
+            HasUnsavedTemplateChanges = false;
             ConfigurationName = "";
             RefreshSavedConfigurations();
             Status = $"Шаблон «{name}» удалён.";

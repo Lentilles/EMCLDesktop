@@ -249,6 +249,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
         SavedConfigurations = savedConfigurations;
         Inspector = new(trace);
         trace.Changed += OnTraceChanged;
+        InitializeTemplateTracking();
     }
 
     public string GetTraceSnapshot() => trace.Snapshot();

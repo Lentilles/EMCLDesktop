@@ -48,6 +48,22 @@ public sealed partial class ActiveConnectionViewModel : ViewModelBase
         OnPropertyChanged(nameof(HasConnectionError));
     }
 
+    internal void RenameTemplate(string name)
+    {
+        TemplateName = name;
+        OnPropertyChanged(nameof(Name));
+        OnPropertyChanged(nameof(Initials));
+        OnPropertyChanged(nameof(Description));
+    }
+
+    internal void DetachTemplate()
+    {
+        TemplateName = null;
+        OnPropertyChanged(nameof(Name));
+        OnPropertyChanged(nameof(Initials));
+        OnPropertyChanged(nameof(Description));
+    }
+
     private static string GetInitials(string name)
     {
         var words = name.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);

@@ -197,7 +197,7 @@ public class CancellationTests
     }
 
     [Fact]
-    public async Task ConnectTemplates_SkipsConnectedMeterAndReportsEachFailedTemplate()
+    public async Task ConnectTemplates_CountsConnectedMeterAndSummarizesFailures()
     {
         await using var workspace = new ConnectionWorkspaceViewModel();
         var first = workspace.SelectedSession;
@@ -207,9 +207,7 @@ public class CancellationTests
         var status = await workspace.ConnectTemplatesAsync([first.SelectedConfiguration, "ошибка/1", "ошибка/2"])
             .WaitAsync(Deadline);
 
-        Assert.Contains("Уже подключены или подключаются: 1", status);
-        Assert.Contains("ошибка/1 —", status);
-        Assert.Contains("ошибка/2 —", status);
+        Assert.Equal("Подключено: 1/3 счётчиков.", status);
         Assert.Same(first, workspace.SelectedSession);
         Assert.Single(workspace.ActiveConnections);
         Assert.True(first.IsConnected);
