@@ -164,6 +164,7 @@ public class CancellationTests
         session.Host = IPAddress.Loopback.ToString();
         session.TcpPort = ((IPEndPoint)listener.LocalEndpoint).Port.ToString();
         session.Framing = "Wrapper";
+        session.Authentication = "None";
 
         var connecting = session.ToggleConnectionCommand.ExecuteAsync(null);
         using (var peer = await listener.AcceptTcpClientAsync(deadline.Token))
@@ -249,12 +250,13 @@ public class CancellationTests
         };
         first.CancelConnectionCommand.Execute(null);
         await firstFinished.Task.WaitAsync(deadline.Token);
+        Assert.Equal("Подключение отменено.", first.Status);
         Assert.True(second.IsConnecting);
         second.CancelConnectionCommand.Execute(null);
         var status = await work.WaitAsync(deadline.Token);
 
-        Assert.Contains("Первый — Подключение отменено", status);
-        Assert.Contains("Второй — Подключение отменено", status);
+        Assert.Equal("Подключение отменено.", second.Status);
+        Assert.Equal("Подключено: 0/2 счётчиков.", status);
         Assert.Empty(workspace.ActiveConnections);
 
         static void Configure(MainViewModel session, string name, TcpListener listener)
@@ -263,6 +265,7 @@ public class CancellationTests
             session.Host = IPAddress.Loopback.ToString();
             session.TcpPort = ((IPEndPoint)listener.LocalEndpoint).Port.ToString();
             session.Framing = "Wrapper";
+            session.Authentication = "None";
         }
     }
 

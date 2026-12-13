@@ -83,7 +83,11 @@ public class ConfigurationCompatibilityTests
     [InlineData(false)]
     public async Task Configuration_RoundTripsKeepAliveObis(bool enabled)
     {
-        await using var source = new MainViewModel { UseSeparateKeepAliveObis = enabled, KeepAliveObis = "1.0.0.0.0.255" };
+        await using var source = new MainViewModel
+        {
+            Host = "localhost", TcpPort = "4059",
+            UseSeparateKeepAliveObis = enabled, KeepAliveObis = "1.0.0.0.0.255"
+        };
         await using var json = new MemoryStream();
         await source.SaveConfigurationAsync(json);
         json.Position = 0;
