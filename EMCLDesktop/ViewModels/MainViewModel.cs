@@ -1025,6 +1025,16 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
     internal async Task ConnectAsync()
     {
         if (IsConnected || !CanToggleConnection() || IsOperationInProgress) return;
+        MeterConnectionOptions attemptedOptions;
+        try
+        {
+            attemptedOptions = ParseOptions();
+        }
+        catch (Exception error)
+        {
+            ReportError($"Ошибка подключения: {error.Message}");
+            return;
+        }
         using var operation = BeginOperation("подключение");
         var cancellationToken = operation.Token;
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1035,7 +1045,6 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
         Status = "Подключение к счётчику…";
         ++selectionVersion;
         IsConnected = false;
-        MeterConnectionOptions? attemptedOptions = null;
         try
         {
             try
@@ -1048,7 +1057,6 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 // the session has closed its transport. Reconnection can continue.
             }
             cancellationToken.ThrowIfCancellationRequested();
-            attemptedOptions = ParseOptions();
             ShowConnectionAttempt(attemptedOptions.Endpoint);
             trace.BeginConnection($"{attemptedOptions.Framing}/{attemptedOptions.Transport}");
             trace.Add($"Подключение к {attemptedOptions.Endpoint}, " +
@@ -1135,8 +1143,6 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
             if (!cancellationToken.IsCancellationRequested)
             {
                 trace.Add($"Подключение {(IsConnected ? "успешно" : "не выполнено")}");
-                if (attemptedOptions is null)
-                    ShowConnectionAttempt(IsSerial ? SerialPortName.Trim() : $"{Host.Trim()}:{TcpPort.Trim()}");
                 if (ActiveConnection is { } tile) tile.ConnectionFailed = !IsConnected;
             }
             else if (!IsConnected && ActiveConnection?.ConnectionFailed != true)
@@ -1240,6 +1246,8 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
     {
         int port = 0;
         SerialPortSettings? serial = null;
+        if (IsTcp && string.IsNullOrWhiteSpace(Host))
+            throw new ArgumentException("Укажите IP или имя хоста.");
         if (IsTcp && !int.TryParse(TcpPort, NumberStyles.None, CultureInfo.InvariantCulture, out port))
             throw new ArgumentException("Укажите числовой TCP-порт.");
         if (IsSerial)

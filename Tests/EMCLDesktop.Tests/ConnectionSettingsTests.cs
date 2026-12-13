@@ -182,18 +182,17 @@ public class ConnectionSettingsTests
     }
 
     [Fact]
-    public async Task ToggleConnectionCommand_InvalidPort_ReportsErrorAndResetsTransition()
+    public async Task ToggleConnectionCommand_InvalidPort_ReportsErrorWithoutStartingConnection()
     {
         // Arrange
         await using var vm = new MainViewModel();
+        vm.Host = "localhost";
         vm.TcpPort = "invalid"; // Fails validation before any transport can be opened.
         var connectionStates = new List<string>();
-        bool connectingButtonDisabled = false;
         void ObserveConnectionState(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
             if (e.PropertyName != nameof(vm.ConnectionState)) return;
             connectionStates.Add(vm.ConnectionState);
-            if (vm.IsConnecting) connectingButtonDisabled |= !vm.ToggleConnectionCommand.CanExecute(null);
         }
         vm.PropertyChanged += ObserveConnectionState;
 
@@ -202,12 +201,35 @@ public class ConnectionSettingsTests
         vm.PropertyChanged -= ObserveConnectionState;
 
         // Assert
-        Assert.Contains("Подключение…", connectionStates);
-        Assert.True(connectingButtonDisabled, "Failed connection left a transition flag or an enabled connection action");
+        Assert.DoesNotContain("Подключение…", connectionStates);
         Assert.False(vm.IsConnecting, "Failed connection left a transition flag or an enabled connection action");
         Assert.False(vm.IsBusy, "Failed connection left a transition flag or an enabled connection action");
         Assert.Equal("Не подключено", vm.ConnectionState);
         Assert.True(vm.HasStatusError, "Failed connection did not expose error-copy action");
+        Assert.Null(vm.ActiveConnection);
+    }
+
+    [Theory]
+    [InlineData("", "", "хоста")]
+    [InlineData(" ", "4059", "хоста")]
+    [InlineData("localhost", "", "TCP-порт")]
+    [InlineData("localhost", "65536", "TCP-порт")]
+    public async Task Connect_InvalidTcpSettings_DoesNotStartOrCreateTile(string host, string port, string error)
+    {
+        await using var vm = new MainViewModel { Host = host, TcpPort = port };
+        bool started = false;
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(vm.IsConnecting) && vm.IsConnecting) started = true;
+        };
+
+        await vm.ToggleConnectionCommand.ExecuteAsync(null);
+
+        Assert.False(started);
+        Assert.False(vm.IsConnected);
+        Assert.Null(vm.ActiveConnection);
+        Assert.True(vm.HasStatusError);
+        Assert.Contains(error, vm.Status);
     }
 
     [Theory]
