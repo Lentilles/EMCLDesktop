@@ -60,17 +60,17 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
     public IReadOnlyList<string> AssociationVersions { get; } = ["1", "3"];
     public IReadOnlyList<ConformanceOptionViewModel> ConformanceOptions { get; } =
     [
-        new("Get", DlmsConformance.Get),
-        new("Set", DlmsConformance.Set),
-        new("Action", DlmsConformance.Action),
-        new("SelectiveAccess", DlmsConformance.SelectiveAccess),
-        new("BlockTransferWithGet", DlmsConformance.BlockTransferWithGet),
-        new("BlockTransferWithSet", DlmsConformance.BlockTransferWithSet),
-        new("BlockTransferWithAction", DlmsConformance.BlockTransferWithAction),
-        new("GeneralBlockTransfer", DlmsConformance.GeneralBlockTransfer),
-        new("DataNotification", DlmsConformance.DataNotification),
-        new("PriorityManagement", DlmsConformance.PriorityManagement),
-        new("GeneralProtection", DlmsConformance.GeneralProtection)
+        new("Get", DlmsConformance.Get, "Чтение атрибутов объектов."),
+        new("Set", DlmsConformance.Set, "Запись значений атрибутов объектов."),
+        new("Action", DlmsConformance.Action, "Вызов методов объектов."),
+        new("SelectiveAccess", DlmsConformance.SelectiveAccess, "Чтение части данных атрибута по заданному условию."),
+        new("BlockTransferWithGet", DlmsConformance.BlockTransferWithGet, "Передача больших ответов GET блоками."),
+        new("BlockTransferWithSet", DlmsConformance.BlockTransferWithSet, "Передача больших запросов SET блоками."),
+        new("BlockTransferWithAction", DlmsConformance.BlockTransferWithAction, "Передача данных ACTION блоками."),
+        new("GeneralBlockTransfer", DlmsConformance.GeneralBlockTransfer, "Общий механизм передачи сообщений блоками."),
+        new("DataNotification", DlmsConformance.DataNotification, "Отправка прибором уведомлений с данными."),
+        new("PriorityManagement", DlmsConformance.PriorityManagement, "Поддержка приоритета запросов."),
+        new("GeneralProtection", DlmsConformance.GeneralProtection, "Общий механизм защиты сообщений DLMS.")
     ];
     public ObservableCollection<MeterObjectViewModel> Objects { get; } = [];
     public ObservableCollection<ObjectGroupViewModel> VisibleGroups { get; } = [];
@@ -109,13 +109,15 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
     public HdlcRetryEditorViewModel HdlcRetryEditor { get; } = new();
     [ObservableProperty] public partial string AssociationVersion { get; set; } = "1";
     [ObservableProperty] public partial string AssociationObis { get; set; } = "0.0.40.0.0.255";
+    [ObservableProperty] public partial bool UseSeparateHlsAssociationObis { get; set; }
+    [ObservableProperty] public partial string HlsAssociationObis { get; set; } = "0.0.40.0.0.255";
     [ObservableProperty] public partial string Authentication { get; set; } = "High";
     [ObservableProperty] public partial string GmacAuthenticationKey { get; set; } = "";
     [ObservableProperty] public partial string GmacBlockCipherKey { get; set; } = "";
     [ObservableProperty] public partial string GmacClientSystemTitle { get; set; } = "4142434445464748";
     [ObservableProperty] public partial string GmacServerSystemTitle { get; set; } = "";
     [ObservableProperty] public partial string GmacInitialCounter { get; set; } = "";
-    [ObservableProperty] public partial string Password { get; set; } = "0000000100000001";
+    [ObservableProperty] public partial string Password { get; set; } = "";
     [ObservableProperty] public partial string PasswordFormat { get; set; } = "UTF-8";
     [ObservableProperty] public partial bool UseFixedInvokeC1 { get; set; }
     [ObservableProperty]
@@ -125,6 +127,9 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
     [ObservableProperty] public partial string ConnectTimeoutSeconds { get; set; } = "10";
     [ObservableProperty] public partial string IdleTimeoutSeconds { get; set; } = "120";
     [ObservableProperty] public partial string KeepAliveIntervalSeconds { get; set; } = "20";
+    [ObservableProperty] public partial bool KeepAliveEnabled { get; set; } = true;
+    [ObservableProperty] public partial bool UseSeparateKeepAliveObis { get; set; }
+    [ObservableProperty] public partial string KeepAliveObis { get; set; } = "0.0.40.0.0.255";
     [ObservableProperty] public partial string MaxReceivePduSize { get; set; } = "65535";
     [ObservableProperty] public partial bool IgnoreIdenticalObjectListEntries { get; set; } = true;
     private string status = "Укажите параметры и подключитесь к счётчику.";
@@ -491,10 +496,10 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 { "format", "schemaVersion", "connection", "channel", "association", "limits", "catalog" };
             var knownAssociationFields = new HashSet<string>(StringComparer.Ordinal)
             {
-                "version", "logicalName", "authentication", "password", "passwordHex", "passwordEnvironmentVariable",
+                "version", "logicalName", "authentication", "useSeparateHlsAssociationObis", "hlsAssociationObis", "password", "passwordHex", "passwordEnvironmentVariable",
                 "gmacAuthenticationKey", "gmacBlockCipherKey", "gmacClientSystemTitle", "gmacServerSystemTitle", "gmacInitialCounter",
                 "useFixedInvokeC1", "useHighPriority", "ignoreInvokeIdValidation", "conformance", "requestTimeoutSeconds",
-                "keepAliveIntervalSeconds", "maxReceivePduSize", "ignoreIdenticalObjectListEntries"
+                "keepAliveEnabled", "keepAliveIntervalSeconds", "useSeparateKeepAliveObis", "keepAliveObis", "maxReceivePduSize", "ignoreIdenticalObjectListEntries"
             };
             var knownConnectionFields = new HashSet<string>(StringComparer.Ordinal)
             {
@@ -693,6 +698,10 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
             {
                 AssociationVersion = GetInt(association, "version", int.TryParse(AssociationVersion, out var previousVersion) ? previousVersion : 1).ToString(CultureInfo.InvariantCulture);
                 AssociationObis = GetString(association, "logicalName", AssociationObis);
+                if (!partialAssociation || association.TryGetProperty("useSeparateHlsAssociationObis", out _))
+                    UseSeparateHlsAssociationObis = GetBool(association, "useSeparateHlsAssociationObis", false);
+                if (!partialAssociation || association.TryGetProperty("hlsAssociationObis", out _))
+                    HlsAssociationObis = GetString(association, "hlsAssociationObis", "0.0.40.0.0.255");
                 Authentication = GetString(association, "authentication", Authentication);
                 GmacAuthenticationKey = GetString(association, "gmacAuthenticationKey", GmacAuthenticationKey);
                 GmacBlockCipherKey = GetString(association, "gmacBlockCipherKey", GmacBlockCipherKey);
@@ -709,9 +718,18 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 PasswordFormat = importedPasswordFormat;
                 if (!partialAssociation || association.TryGetProperty("requestTimeoutSeconds", out _))
                     IdleTimeoutSeconds = importedIdleTimeout.ToString(CultureInfo.InvariantCulture);
+                if (!partialAssociation || association.TryGetProperty("keepAliveEnabled", out _))
+                    KeepAliveEnabled = GetBool(association, "keepAliveEnabled", true);
                 if (!partialAssociation || association.TryGetProperty("keepAliveIntervalSeconds", out _))
                     KeepAliveIntervalSeconds = GetDouble(association, "keepAliveIntervalSeconds", 20)
                         .ToString(CultureInfo.InvariantCulture);
+                bool hasKeepAliveObis = association.TryGetProperty("keepAliveObis", out _);
+                if (!partialAssociation || hasKeepAliveObis)
+                    KeepAliveObis = GetString(association, "keepAliveObis", "0.0.40.0.0.255");
+                if (association.TryGetProperty("useSeparateKeepAliveObis", out _))
+                    UseSeparateKeepAliveObis = GetBool(association, "useSeparateKeepAliveObis", false);
+                else if (!partialAssociation || hasKeepAliveObis)
+                    UseSeparateKeepAliveObis = hasKeepAliveObis && !string.IsNullOrWhiteSpace(KeepAliveObis);
                 if (!partialAssociation || association.TryGetProperty("maxReceivePduSize", out _))
                     MaxReceivePduSize = GetInt(association, "maxReceivePduSize", 65535)
                         .ToString(CultureInfo.InvariantCulture);
@@ -816,6 +834,8 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 {
                     version = options.AssociationVersion,
                     logicalName = options.AssociationObis,
+                    useSeparateHlsAssociationObis = UseSeparateHlsAssociationObis,
+                    hlsAssociationObis = HlsAssociationObis,
                     authentication = options.HighGmac is null ? options.Authentication.ToString() : "HighGMAC",
                     gmacAuthenticationKey = options.HighGmac?.AuthenticationKey,
                     gmacBlockCipherKey = options.HighGmac?.BlockCipherKey,
@@ -830,7 +850,10 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
                     passwordEnvironmentVariable = options.HighGmac is null && options.PasswordFormat == "Environment" ? options.Password : null,
                     conformance = options.Conformance.ToString(),
                     requestTimeoutSeconds = options.RequestTimeoutSeconds,
+                    keepAliveEnabled = KeepAliveEnabled,
                     keepAliveIntervalSeconds = options.KeepAliveIntervalSeconds,
+                    useSeparateKeepAliveObis = UseSeparateKeepAliveObis,
+                    keepAliveObis = KeepAliveObis.Trim(),
                     maxReceivePduSize = options.MaxReceivePduSize,
                     ignoreIdenticalObjectListEntries = options.IgnoreIdenticalObjectListEntries
                 },
@@ -1270,15 +1293,37 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
         }
         if (!byte.TryParse(AssociationVersion, NumberStyles.None, CultureInfo.InvariantCulture, out byte version))
             throw new ArgumentException("Выберите версию ассоциации.");
+        if (UseSeparateHlsAssociationObis)
+        {
+            try { _ = LogicalName.Parse(HlsAssociationObis.Trim()); }
+            catch (Exception error) when (error is FormatException or ArgumentException or OverflowException)
+            {
+                throw new ArgumentException("Укажите корректный OBIS для авторизации.", error);
+            }
+        }
+        if (KeepAliveEnabled && UseSeparateKeepAliveObis)
+        {
+            try { _ = LogicalName.Parse(KeepAliveObis.Trim()); }
+            catch (Exception error) when (error is FormatException or ArgumentException or OverflowException)
+            {
+                throw new ArgumentException("Укажите корректный OBIS для KeepAlive.", error);
+            }
+        }
         if (!Enum.TryParse<ClientAuthentication>(IsHighGmac ? "None" : Authentication, out var auth))
             throw new ArgumentException("Выберите способ аутентификации.");
         if (!double.TryParse(ConnectTimeoutSeconds, NumberStyles.Float,
                 CultureInfo.InvariantCulture, out double connectTimeout) ||
             !double.TryParse(IdleTimeoutSeconds, NumberStyles.Float,
-                CultureInfo.InvariantCulture, out double idleTimeout) ||
-            !double.TryParse(KeepAliveIntervalSeconds, NumberStyles.Float,
-                CultureInfo.InvariantCulture, out double keepAliveInterval))
+                CultureInfo.InvariantCulture, out double idleTimeout))
             throw new ArgumentException("Таймауты должны быть числами в секундах.");
+        if (!double.TryParse(KeepAliveIntervalSeconds, NumberStyles.Float,
+                CultureInfo.InvariantCulture, out double keepAliveInterval) || !double.IsFinite(keepAliveInterval))
+        {
+            if (KeepAliveEnabled) throw new ArgumentException("Интервал KeepAlive должен быть числом в секундах.");
+            keepAliveInterval = 20;
+        }
+        if (KeepAliveEnabled && (keepAliveInterval < 1 || keepAliveInterval > 3600))
+            throw new ArgumentException("Интервал KeepAlive должен быть от 1 до 3600 секунд.");
         double hdlcAcknowledgementTimeout = MeterConnectionOptions.DefaultHdlcAcknowledgementTimeoutSeconds;
         double hdlcDmRetryDelay = MeterConnectionOptions.DefaultHdlcDmRetryDelaySeconds;
         HdlcLinkParameters? hdlcParameters = null;
@@ -1320,6 +1365,9 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
             connectTimeout, idleTimeout, keepAliveInterval, maxPdu, conformance,
             IgnoreIdenticalObjectListEntries, limits, Transport, serial)
         {
+            HlsAssociationObis = UseSeparateHlsAssociationObis ? HlsAssociationObis.Trim() : null,
+            KeepAliveEnabled = KeepAliveEnabled,
+            KeepAliveObis = KeepAliveEnabled && UseSeparateKeepAliveObis ? KeepAliveObis.Trim() : null,
             HighGmac = IsHighGmac ? new HighGmacSettings(GmacAuthenticationKey, GmacBlockCipherKey,
                 GmacClientSystemTitle, GmacServerSystemTitle, GmacInitialCounter) : null,
             HdlcInformationFrameRetryCount = IsHdlc ? HdlcInformationFrameRetryCount : 0,

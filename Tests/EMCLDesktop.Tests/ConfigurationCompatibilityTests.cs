@@ -7,6 +7,111 @@ namespace EMCLDesktop.Tests;
 
 public class ConfigurationCompatibilityTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Configuration_RoundTripsKeepAliveEnabled(bool enabled)
+    {
+        await using var source = new MainViewModel
+        {
+            Host = "localhost", TcpPort = "4059", KeepAliveEnabled = enabled,
+            KeepAliveIntervalSeconds = "37", UseSeparateKeepAliveObis = true, KeepAliveObis = "1.0.0.0.0.255"
+        };
+        await using var json = new MemoryStream();
+        await source.SaveConfigurationAsync(json);
+        json.Position = 0;
+        await using var restored = new MainViewModel();
+        await restored.LoadConfigurationAsync(json);
+
+        Assert.False(restored.HasStatusError, restored.Status);
+        Assert.Equal(enabled, restored.KeepAliveEnabled);
+        Assert.Equal("37", restored.KeepAliveIntervalSeconds);
+        Assert.True(restored.UseSeparateKeepAliveObis);
+        Assert.Equal("1.0.0.0.0.255", restored.KeepAliveObis);
+    }
+
+    [Fact]
+    public async Task OlderCompleteConfiguration_EnablesKeepAlive()
+    {
+        await using var source = new MainViewModel { Host = "localhost", TcpPort = "4059" };
+        await using var json = new MemoryStream();
+        await source.SaveConfigurationAsync(json);
+        var saved = JsonNode.Parse(json.ToArray())!;
+        saved["association"]!.AsObject().Remove("keepAliveEnabled");
+        await using var restored = new MainViewModel { KeepAliveEnabled = false };
+        await LoadAsync(restored, saved.ToJsonString());
+
+        Assert.False(restored.HasStatusError, restored.Status);
+        Assert.True(restored.KeepAliveEnabled);
+    }
+
+    [Fact]
+    public async Task DisabledKeepAlive_DoesNotValidateUnusedSettings()
+    {
+        await using var source = new MainViewModel
+        {
+            Host = "localhost", TcpPort = "4059", KeepAliveEnabled = false,
+            KeepAliveIntervalSeconds = "invalid", UseSeparateKeepAliveObis = true, KeepAliveObis = "invalid"
+        };
+        await using var json = new MemoryStream();
+        await source.SaveConfigurationAsync(json);
+        Assert.True(json.Length > 0);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Configuration_RoundTripsSeparateHlsObis(bool enabled)
+    {
+        await using var source = new MainViewModel
+        {
+            Host = "localhost", TcpPort = "4059", AssociationObis = "0.0.40.0.0.255",
+            UseSeparateHlsAssociationObis = enabled, HlsAssociationObis = "0.0.40.0.1.255"
+        };
+        await using var json = new MemoryStream();
+        await source.SaveConfigurationAsync(json);
+        json.Position = 0;
+        await using var restored = new MainViewModel();
+        await restored.LoadConfigurationAsync(json);
+        Assert.False(restored.HasStatusError, restored.Status);
+        Assert.Equal(enabled, restored.UseSeparateHlsAssociationObis);
+        Assert.Equal("0.0.40.0.1.255", restored.HlsAssociationObis);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Configuration_RoundTripsKeepAliveObis(bool enabled)
+    {
+        await using var source = new MainViewModel { UseSeparateKeepAliveObis = enabled, KeepAliveObis = "1.0.0.0.0.255" };
+        await using var json = new MemoryStream();
+        await source.SaveConfigurationAsync(json);
+        json.Position = 0;
+        await using var restored = new MainViewModel();
+        await restored.LoadConfigurationAsync(json);
+        Assert.False(restored.HasStatusError, restored.Status);
+        Assert.Equal(enabled, restored.UseSeparateKeepAliveObis);
+        Assert.Equal(source.KeepAliveObis, restored.KeepAliveObis);
+    }
+
+    [Fact]
+    public async Task LoadOlderConfiguration_DisablesSeparateKeepAliveObis()
+    {
+        await using var viewModel = new MainViewModel { UseSeparateKeepAliveObis = true, KeepAliveObis = "1.0.0.0.0.255" };
+        await LoadAsync(viewModel, "{\"association\":{\"version\":1,\"logicalName\":\"0.0.40.0.0.255\",\"authentication\":\"None\"}}");
+        Assert.False(viewModel.HasStatusError, viewModel.Status);
+        Assert.False(viewModel.UseSeparateKeepAliveObis);
+    }
+
+    [Fact]
+    public async Task LoadOlderConfiguration_DisablesSeparateHlsObis()
+    {
+        await using var viewModel = new MainViewModel { UseSeparateHlsAssociationObis = true };
+        await LoadAsync(viewModel, "{\"association\":{\"version\":1,\"logicalName\":\"0.0.40.0.0.255\",\"authentication\":\"High\"}}");
+        Assert.False(viewModel.HasStatusError, viewModel.Status);
+        Assert.False(viewModel.UseSeparateHlsAssociationObis);
+    }
+
     [Fact]
     public async Task LoadConfigurationAsync_SavedHighGmacSettings_RestoresSecuritySettings()
     {

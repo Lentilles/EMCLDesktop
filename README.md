@@ -156,7 +156,7 @@ For HDLC, enter the number of **Unacknowledged frame retries**. New connections 
 
 If a meter sends an HDLC frame larger than its negotiated limit during connection, the application closes the failed connection and reports the size violation explicitly. Check the negotiation trace and enable explicit MAX TX / MAX RX with a sufficiently large RX. For example, an empty SNRM leaves the application's local limit at 128 bytes even if UA advertises 571. Proposing TX=571 / RX=571 allows 571-byte information fields when UA also advertises 571 in both directions. EMCL applies the smaller limits returned in UA. Overriding an incorrectly low UA requires an EMCL compatibility API that is not currently available.
 
-By default, **KeepAlive** reads the Association LN object's `logical_name` with a short GET request after 20 seconds of inactivity. The interval can be configured from 1 to 3600 seconds. No extra requests are sent while reading attributes or profiles. If the session is lost, the application displays an error, closes the connection, and allows you to reconnect.
+By default, **KeepAlive** reads the Association LN object's `logical_name` with a short GET request after 20 seconds of inactivity. The interval can be configured from 1 to 3600 seconds. Enable the separate KeepAlive OBIS option to select another object from the loaded object list; its logical_name attribute is read using its class from that list. Otherwise, the association OBIS is used. No extra requests are sent while reading attributes or profiles. If the session is lost, the application displays an error, closes the connection, and allows you to reconnect.
 
 ## Objects and Profile Generic
 

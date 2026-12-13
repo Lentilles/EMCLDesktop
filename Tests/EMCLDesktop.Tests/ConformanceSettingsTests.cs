@@ -9,6 +9,7 @@ using System.Text.Json.Nodes;
 using EMCL.Client.Association;
 using EMCL.Core.Codecs;
 using EMCL.Core.Operations;
+using EMCL.Core.Objects;
 using EMCL.Core.Values;
 using EMCL.Framing.Wrapper;
 using EMCL.Protocol.Acse;
@@ -54,12 +55,13 @@ public sealed class ConformanceSettingsTests
     }
 
     [Theory]
-    [InlineData(AddedFlags, 0x00589Du, 0x40189Du, false)]
-    [InlineData(DlmsConformance.BlockTransferWithAction | DlmsConformance.GeneralBlockTransfer, 0x40589Du, 0x40189Du, true)]
-    [InlineData(DlmsConformance.None, 0x605C9Du, 0x40189Du, true)]
-    [InlineData(DlmsConformance.None, 0x605C9Du, 0x4018DDu, false)]
+    [InlineData(AddedFlags, 0x00589Du, 0x40189Du, false, "0.0.40.0.0.255", null)]
+    [InlineData(DlmsConformance.BlockTransferWithAction | DlmsConformance.GeneralBlockTransfer, 0x40589Du, 0x40189Du, true, "0.0.40.0.0.255", null)]
+    [InlineData(DlmsConformance.None, 0x605C9Du, 0x40189Du, true, "0.0.40.0.1.255", null)]
+    [InlineData(DlmsConformance.None, 0x605C9Du, 0x40189Du, true, "0.0.40.0.0.255", "0.0.40.0.1.255")]
+    [InlineData(DlmsConformance.None, 0x605C9Du, 0x4018DDu, false, "0.0.40.0.0.255", null)]
     public async Task Connect_HighWithUspdConformance_AcceptsOnlyProposedFlags(DlmsConformance disabledFlags,
-        uint expectedProposal, uint peerConformance, bool expectHls)
+        uint expectedProposal, uint peerConformance, bool expectHls, string associationObis, string? hlsObis)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         using var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -69,13 +71,16 @@ public sealed class ConformanceSettingsTests
             Host = "127.0.0.1",
             TcpPort = ((IPEndPoint)listener.LocalEndpoint).Port.ToString(),
             Framing = "Wrapper",
+            AssociationObis = associationObis,
+            UseSeparateHlsAssociationObis = hlsObis is not null,
+            HlsAssociationObis = hlsObis ?? "0.0.40.0.2.255",
             Authentication = "High",
             Password = TestPassword
         };
         foreach (var option in settings.ConformanceOptions.Where(option => (option.Flag & disabledFlags) != 0))
             option.IsSelected = false;
 
-        var server = ServeUspdAssociationAsync(listener, expectHls, expectedProposal, peerConformance, deadline.Token);
+        var server = ServeUspdAssociationAsync(listener, expectHls, expectedProposal, peerConformance, hlsObis ?? associationObis, deadline.Token);
         await settings.ToggleConnectionCommand.ExecuteAsync(null).WaitAsync(deadline.Token);
 
         Assert.True(expectHls == settings.IsConnected, settings.Status);
@@ -87,7 +92,7 @@ public sealed class ConformanceSettingsTests
     }
 
     private static async Task ServeUspdAssociationAsync(TcpListener listener, bool expectHls,
-        uint expectedProposal, uint peerConformance, CancellationToken cancellationToken)
+        uint expectedProposal, uint peerConformance, string associationObis, CancellationToken cancellationToken)
     {
         using var peer = await listener.AcceptTcpClientAsync(cancellationToken);
         await using var stream = peer.GetStream();
@@ -113,6 +118,7 @@ public sealed class ConformanceSettingsTests
 
         var action = Assert.IsType<LnRequest>(await ReadApduAsync(stream, codec, cancellationToken));
         Assert.Equal(CosemOperationKind.Invoke, action.Operation.Kind);
+        Assert.Equal(LogicalName.Parse(associationObis), action.Operation.LogicalName);
         using var aes = Aes.Create();
         aes.Key = Encoding.UTF8.GetBytes(TestPassword);
         var reply = aes.EncryptEcb(request.CallingAuthenticationValue!.Value.AsSpan(), PaddingMode.None);

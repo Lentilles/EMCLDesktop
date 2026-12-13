@@ -1,9 +1,13 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:EMCLDesktop.ViewModels"
+             xmlns:appconverters="using:EMCLDesktop.Converters"
              x:Class="EMCLDesktop.Views.ConnectionSettingsView"
              x:DataType="vm:MainViewModel">
     <UserControl.Styles>
+        <Style Selector="TextBox, ComboBox">
+            <Setter Property="Height" Value="36" />
+        </Style>
         <Style Selector="Border.settings-section">
             <Setter Property="Background" Value="{StaticResource Background-1}" />
             <Setter Property="BorderBrush" Value="{StaticResource Border-Subtle}" />
@@ -167,10 +171,33 @@
                                       HorizontalAlignment="Stretch" />
                         </StackPanel>
                     </Grid>
+                    <StackPanel Spacing="{StaticResource Space-5}">
+                        <CheckBox Content="Использовать отдельный OBIS для авторизации"
+                                  IsChecked="{Binding UseSeparateHlsAssociationObis}" />
+                        <StackPanel Spacing="{StaticResource Space-5}" IsVisible="{Binding UseSeparateHlsAssociationObis}">
+                            <TextBlock Text="OBIS для авторизации (HLS)" Classes="field-label" />
+                            <TextBox Text="{Binding HlsAssociationObis}" />
+                        </StackPanel>
+                    </StackPanel>
                     <Grid ColumnDefinitions="*,190" ColumnSpacing="{StaticResource Space-12}" IsVisible="{Binding HasPassword}">
                         <StackPanel Grid.Column="0" Spacing="{StaticResource Space-5}">
                             <TextBlock Text="Пароль или имя переменной окружения" Classes="field-label" />
-                            <TextBox Text="{Binding Password}" PasswordChar="●" />
+                            <Grid ColumnDefinitions="*,40">
+                                <TextBox Grid.ColumnSpan="2" Text="{Binding Password}" Padding="10,8,50,8"
+                                         PasswordChar="{Binding #ShowPassword.IsChecked, Converter={x:Static appconverters:PasswordVisibilityConverter.Instance}, Mode=OneWay}" />
+                                    <ToggleButton x:Name="ShowPassword" Grid.Column="1" Classes="regex-toggle"
+                                                  Margin="0,1,1,1" MinWidth="0" MinHeight="0" Padding="0"
+                                                  HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                                  ToolTip.Tip="Показать или скрыть пароль"
+                                                  AutomationProperties.Name="Показать или скрыть пароль">
+                                        <Viewbox Width="18" Height="18">
+                                            <Canvas Width="24" Height="24">
+                                                <Path Data="M 2,12 C 4.5,7.5 8,5.5 12,5.5 C 16,5.5 19.5,7.5 22,12 C 19.5,16.5 16,18.5 12,18.5 C 8,18.5 4.5,16.5 2,12 Z M 12,9 A 3,3 0 1 0 12,15 A 3,3 0 1 0 12,9"
+                                                      Stroke="{Binding $parent[ToggleButton].Foreground}" StrokeThickness="1.8" />
+                                            </Canvas>
+                                        </Viewbox>
+                                    </ToggleButton>
+                            </Grid>
                         </StackPanel>
                         <StackPanel Grid.Column="1" Spacing="{StaticResource Space-5}">
                             <TextBlock Text="Формат" Classes="field-label" />
@@ -242,8 +269,8 @@
                     <StackPanel IsVisible="{Binding IsHdlc}" Spacing="{StaticResource Space-8}">
                         <CheckBox x:Name="HdlcSizesToggle" Content="Согласовывать MAX TX / MAX RX"
                                   IsChecked="{Binding UseHdlcLinkParameters, Mode=TwoWay}" />
-                        <Grid ColumnDefinitions="*,Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="{StaticResource Space-10}" RowSpacing="{StaticResource Space-5}"
-                              IsEnabled="{Binding UseHdlcLinkParameters}">
+                        <StackPanel IsVisible="{Binding UseHdlcLinkParameters}" Spacing="{StaticResource Space-5}">
+                        <Grid ColumnDefinitions="*,Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="{StaticResource Space-10}" RowSpacing="{StaticResource Space-5}">
                             <TextBlock Text="MAX TX, байт" Classes="field-label" />
                             <TextBox x:Name="HdlcMaxTxInput" Grid.Row="1" Text="{Binding HdlcMaxTxBytes, Mode=TwoWay}"
                                      AutomationProperties.Name="HDLC MAX TX, байт" />
@@ -264,8 +291,7 @@
                         </Grid>
                         <TextBlock Text="TX — отправка из приложения, RX — приём. От 3 до 2030 байт, включая LLC. Окна TX/RX — по 1 кадру."
                                    Classes="muted" FontSize="{StaticResource FontSize-Label}" />
-                        <TextBlock Text="Связанные поля меняются вместе. При включении связи RX принимает значение TX."
-                                   Classes="muted" FontSize="{StaticResource FontSize-Label}" />
+                        </StackPanel>
                     </StackPanel>
                     <StackPanel IsVisible="{Binding IsHdlc}" Spacing="{StaticResource Space-5}">
                         <TextBlock Text="Пауза перед повтором после DM, с" Classes="field-label" TextWrapping="Wrap" />
@@ -305,7 +331,7 @@
                                     <DataTemplate x:DataType="vm:HdlcRetryStepViewModel">
                                         <StackPanel Spacing="{StaticResource Space-5}">
                                             <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="{StaticResource Space-5}">
-                                                <ComboBox ItemsSource="{Binding Actions}" SelectedItem="{Binding SelectedAction, Mode=TwoWay}"
+                                                <ComboBox Height="NaN" ItemsSource="{Binding Actions}" SelectedItem="{Binding SelectedAction, Mode=TwoWay}"
                                                           AutomationProperties.Name="Действие шага HDLC" HorizontalAlignment="Stretch">
                                                     <ComboBox.ItemTemplate>
                                                         <DataTemplate x:DataType="vm:HdlcRetryActionOption">
@@ -343,11 +369,20 @@
                         </StackPanel>
                     </StackPanel>
                     <StackPanel Spacing="{StaticResource Space-5}">
-                        <TextBlock Text="KeepAlive каждые, с" Classes="field-label" />
-                        <TextBox Text="{Binding KeepAliveIntervalSeconds}" Width="140"
-                                 HorizontalAlignment="Left" />
-                        <TextBlock Text="Во время простоя приложение коротко опрашивает Association LN. Чтение объектов не прерывается."
-                                   Classes="muted" FontSize="{StaticResource FontSize-Label}" TextWrapping="Wrap" />
+                        <CheckBox Content="Использовать Keep-Alive" IsChecked="{Binding KeepAliveEnabled}" />
+                        <StackPanel Spacing="{StaticResource Space-5}" IsVisible="{Binding KeepAliveEnabled}">
+                            <TextBlock Text="KeepAlive каждые, с" Classes="field-label" />
+                            <TextBox Text="{Binding KeepAliveIntervalSeconds}" Width="140"
+                                     HorizontalAlignment="Left" />
+                            <CheckBox Content="Использовать отдельный OBIS для KeepAlive"
+                                      IsChecked="{Binding UseSeparateKeepAliveObis}" />
+                            <StackPanel Spacing="{StaticResource Space-5}" IsVisible="{Binding UseSeparateKeepAliveObis}">
+                                <TextBlock Text="OBIS для KeepAlive" Classes="field-label" />
+                                <TextBox Text="{Binding KeepAliveObis}" Width="220" HorizontalAlignment="Left" />
+                                <TextBlock Text="Класс объекта определяется по дереву объектов; читается атрибут logical_name."
+                                           Classes="muted" FontSize="{StaticResource FontSize-Label}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </StackPanel>
                     </StackPanel>
                     <StackPanel Spacing="{StaticResource Space-7}">
                         <TextBlock Text="Conformance" Classes="field-label" />
@@ -358,13 +393,17 @@
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:ConformanceOptionViewModel">
-                                    <CheckBox Content="{Binding Name}" IsChecked="{Binding IsSelected, Mode=TwoWay}"
-                                              Margin="{StaticResource Margin-0-0-18-8}" />
+                                    <Grid Margin="{StaticResource Margin-0-0-18-8}" ColumnDefinitions="Auto,Auto"
+                                          ColumnSpacing="8">
+                                        <CheckBox Content="{Binding Name}" IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                  VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="ⓘ" Classes="muted"
+                                                   FontSize="{StaticResource FontSize-Label}" VerticalAlignment="Center"
+                                                   ToolTip.Tip="{Binding Description}" AutomationProperties.Name="{Binding Description}" />
+                                    </Grid>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <TextBlock Text="GeneralProtection можно предложить для совместимости с УСПД. Защиту сообщений включает режим HighGMAC."
-                                   Classes="muted" FontSize="{StaticResource FontSize-Label}" TextWrapping="Wrap" />
                     </StackPanel>
                     <CheckBox Content="Пропускать одинаковые записи object_list"
                               IsChecked="{Binding IgnoreIdenticalObjectListEntries}" />

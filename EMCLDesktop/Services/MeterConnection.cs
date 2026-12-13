@@ -36,6 +36,9 @@ public sealed record MeterConnectionOptions(
         | DlmsConformance.GeneralProtection;
 
     public HighGmacSettings? HighGmac { get; init; }
+    public string? HlsAssociationObis { get; init; }
+    public string? KeepAliveObis { get; init; }
+    public bool KeepAliveEnabled { get; init; } = true;
     public int HdlcInformationFrameRetryCount { get; init; } = DefaultHdlcInformationFrameRetryCount;
     public double HdlcAcknowledgementTimeoutSeconds { get; init; } = DefaultHdlcAcknowledgementTimeoutSeconds;
     public double HdlcDmRetryDelaySeconds { get; init; } = DefaultHdlcDmRetryDelaySeconds;
@@ -174,7 +177,7 @@ public sealed class MeterConnection : IAsyncDisposable
         this.associationName = associationName;
         this.keepAliveInterval = keepAliveInterval;
         lastActivityTimestamp = Stopwatch.GetTimestamp();
-        keepAliveTask = RunKeepAliveAsync();
+        keepAliveTask = options.KeepAliveEnabled ? RunKeepAliveAsync() : Task.CompletedTask;
     }
 
     internal static bool IsHdlcLinkRejected(IOException error) =>
@@ -197,8 +200,8 @@ public sealed class MeterConnection : IAsyncDisposable
             options.ConnectTimeoutSeconds * 1000 > uint.MaxValue - 1 ||
             options.RequestTimeoutSeconds * 1000 > uint.MaxValue - 1)
             throw new ArgumentException("Таймауты должны быть положительными и поддерживаться .NET.");
-        if (!double.IsFinite(options.KeepAliveIntervalSeconds) ||
-            options.KeepAliveIntervalSeconds < 1 || options.KeepAliveIntervalSeconds > 3600)
+        if (options.KeepAliveEnabled && (!double.IsFinite(options.KeepAliveIntervalSeconds) ||
+            options.KeepAliveIntervalSeconds < 1 || options.KeepAliveIntervalSeconds > 3600))
             throw new ArgumentException("Интервал KeepAlive должен быть от 1 до 3600 секунд.");
         options.Limits.Validate();
         if ((options.Conformance & DlmsConformance.Get) == 0 ||
@@ -211,6 +214,11 @@ public sealed class MeterConnection : IAsyncDisposable
             (options.Conformance & DlmsConformance.PriorityManagement) == 0)
             throw new ArgumentException("Для высокого приоритета запросов включите PriorityManagement в Conformance.");
 
+        var associationName = LogicalName.Parse(options.AssociationObis);
+        if (options.KeepAliveEnabled && !string.IsNullOrWhiteSpace(options.KeepAliveObis))
+            _ = LogicalName.Parse(options.KeepAliveObis);
+        var hlsAssociationName = options.HlsAssociationObis is null
+            ? associationName : LogicalName.Parse(options.HlsAssociationObis);
         var security = options.HighGmac?.CreateProtocol(new PersistentInvocationCounterStore(
             PersistentInvocationCounterStore.DefaultDirectory, options.HighGmac.ParseInitialCounter()));
         // Without message protection, GeneralProtection is a wire-level compatibility flag.
@@ -263,6 +271,7 @@ public sealed class MeterConnection : IAsyncDisposable
                     MaxReceivePduSize = options.MaxReceivePduSize,
                     Conformance = serviceConformance,
                     AdvertisedConformance = serviceConformance != options.Conformance ? options.Conformance : null,
+                    HlsAssociationLogicalName = hlsAssociationName,
                     HlsInvokeIdAndPriority = invokeOverride
                 }
             });
@@ -275,9 +284,8 @@ public sealed class MeterConnection : IAsyncDisposable
         try
         {
             await session.AssociateAsync(cancellationToken);
-            var associationName = LogicalName.Parse(options.AssociationObis);
             return new MeterConnection(session, options.HighGmac is null ? options.Authentication : ClientAuthentication.High,
-                associationName, TimeSpan.FromSeconds(options.KeepAliveIntervalSeconds), options);
+                associationName, options.KeepAliveEnabled ? TimeSpan.FromSeconds(options.KeepAliveIntervalSeconds) : TimeSpan.Zero, options);
         }
         catch
         {
@@ -526,7 +534,14 @@ public sealed class MeterConnection : IAsyncDisposable
                         ReportKeepAliveFailure(new IOException("Сессия счётчика закрыта."));
                         return;
                     }
-                    await session.GetAsync(CosemClassIds.AssociationLn, associationName,
+                    var keepAliveName = string.IsNullOrWhiteSpace(options.KeepAliveObis)
+                        ? associationName : LogicalName.Parse(options.KeepAliveObis);
+                    var keepAliveClass = keepAliveName == associationName
+                        ? CosemClassIds.AssociationLn
+                        : Association?.Catalog.Objects.FirstOrDefault(obj => obj.LogicalName == keepAliveName)
+                            ?.Descriptor.Key.ClassId
+                          ?? throw new InvalidOperationException($"OBIS KeepAlive {keepAliveName} отсутствует в дереве объектов; невозможно определить класс.");
+                    await session.GetAsync(keepAliveClass, keepAliveName,
                         CosemObject.LogicalNameAttributeIndex, cancellationToken: cancellationToken)
                         .ConfigureAwait(false);
                     Volatile.Write(ref lastActivityTimestamp, Stopwatch.GetTimestamp());
