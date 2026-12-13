@@ -426,13 +426,52 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
         TreeReadTotal = null;
         TreeReadProgressText = "Получение ответа object_list…";
         IsTreeReadInProgress = true;
-        return new Progress<ObjectListProgress>(value =>
+        void UpdateProgress(ObjectListProgress value)
         {
             if (!IsTreeReadInProgress || version != treeReadVersion || OperationToken.IsCancellationRequested) return;
             TreeReadCurrent = value.Current;
             TreeReadTotal = value.Total;
             TreeReadProgressText = $"Загружено {value.Current} из {value.Total} объектов";
-        });
+        }
+
+        return new OrderedProgress<ObjectListProgress>(SynchronizationContext.Current, UpdateProgress);
+    }
+
+    private sealed class OrderedProgress<T>(SynchronizationContext? context, Action<T> report) : IProgress<T>
+    {
+        private readonly Queue<T> pending = new();
+        private bool scheduled;
+
+        public void Report(T value)
+        {
+            lock (pending)
+            {
+                pending.Enqueue(value);
+                if (scheduled) return;
+                scheduled = true;
+            }
+
+            if (context is null) Drain();
+            else context.Post(_ => Drain(), null);
+        }
+
+        private void Drain()
+        {
+            while (true)
+            {
+                T value;
+                lock (pending)
+                {
+                    if (pending.Count == 0)
+                    {
+                        scheduled = false;
+                        return;
+                    }
+                    value = pending.Dequeue();
+                }
+                report(value);
+            }
+        }
     }
 
     private void FinishTreeReadProgress()
