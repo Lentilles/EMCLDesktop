@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Avalonia;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -74,6 +75,7 @@ public sealed partial class InspectorByteViewModel(int offset, byte value, Inspe
     public string Description => $"+0x{Offset:X6} ({Offset}) · {Hex}\n{Owner?.Label ?? "Поле не определено"}" +
         (IsError ? "\nОшибка в этом поле" : "");
     [ObservableProperty] public partial bool IsHighlighted { get; set; }
+    [ObservableProperty] public partial Thickness ByteBorderThickness { get; set; } = new(1);
 }
 
 public sealed record InspectorByteRow(string Offset, IReadOnlyList<InspectorByteViewModel> Bytes);
@@ -103,7 +105,17 @@ public sealed partial class PacketInspectorViewModel : ObservableObject, IDispos
     private long liveClearedThroughCaptureId;
     private bool disposed, liveFaulted;
     private string liveStatus = "";
+    private InspectionSecurity? inspectionSecurity;
+    private int securityVersion;
+    [ObservableProperty] public partial bool DecryptionEnabled { get; set; }
+    [ObservableProperty] public partial string DecryptionAuthenticationKey { get; set; } = "";
+    [ObservableProperty] public partial string DecryptionBlockKey { get; set; } = "";
+    [ObservableProperty] public partial string DecryptionDedicatedKey { get; set; } = "";
+    [ObservableProperty] public partial string DecryptionClientTitle { get; set; } = "";
+    [ObservableProperty] public partial string DecryptionServerTitle { get; set; } = "";
+    [ObservableProperty] public partial string DecryptionStatus { get; set; } = "";
     private string textStatus = "Вставьте лог с HEX-пакетами и нажмите «Разобрать».";
+    private string lastSearchText = "";
 
     public IReadOnlyList<int> PacketLimitOptions { get; } = [500, 2_000, 5_000, 10_000, 50_000];
     [ObservableProperty] public partial int PacketLimit { get; set; } = 5_000;
@@ -113,6 +125,8 @@ public sealed partial class PacketInspectorViewModel : ObservableObject, IDispos
     [ObservableProperty] public partial bool IsInputExpanded { get; set; } = true;
     [ObservableProperty] public partial string InputText { get; set; } = "";
     [ObservableProperty] public partial string AnalysisStatus { get; set; } = "";
+    [ObservableProperty] public partial string SearchText { get; set; } = "";
+    [ObservableProperty] public partial string SearchStatus { get; set; } = "";
     [ObservableProperty] public partial PacketItemViewModel? SelectedPacket { get; set; }
     [ObservableProperty] public partial InspectorFieldViewModel? SelectedField { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasFieldPreview))]
@@ -172,6 +186,8 @@ public sealed partial class PacketInspectorViewModel : ObservableObject, IDispos
     }
     partial void OnSourceIndexChanged(int value)
     {
+        lastSearchText = "";
+        SearchStatus = "";
         OnPropertyChanged(nameof(IsLive)); OnPropertyChanged(nameof(IsText));
         AnalysisStatus = IsLive ? liveStatus : textStatus;
         SelectedPacket = selections.TryGetValue(value, out var selection)
@@ -205,6 +221,68 @@ public sealed partial class PacketInspectorViewModel : ObservableObject, IDispos
         if (IsText) AnalysisStatus = textStatus;
     }
 
+    partial void OnSearchTextChanged(string value)
+    {
+        lastSearchText = "";
+        SearchStatus = "";
+    }
+
+    public bool FindPacket(bool backwards = false)
+    {
+        string query = SearchText.Trim();
+        if (query.Length == 0) { SearchStatus = "Введите текст или HEX."; return false; }
+        if (Packets.Count == 0) { SearchStatus = "Нет пакетов для поиска."; return false; }
+
+        string compact = string.Concat(query.Where(c => !char.IsWhiteSpace(c)));
+        string? hex = compact.Length >= 2 && compact.Length % 2 == 0 && compact.All(Uri.IsHexDigit)
+            ? compact : null;
+        bool newQuery = !string.Equals(lastSearchText, query, StringComparison.Ordinal);
+        int selected = SelectedPacket is null ? -1 : Packets.IndexOf(SelectedPacket);
+        int start = newQuery || selected < 0 ? (backwards ? Packets.Count - 1 : 0)
+            : (selected + (backwards ? -1 : 1) + Packets.Count) % Packets.Count;
+        lastSearchText = query;
+        for (int step = 0; step < Packets.Count; step++)
+        {
+            int index = (start + (backwards ? -step : step) + Packets.Count) % Packets.Count;
+            var item = Packets[index];
+            if (!PacketMatches(item, query, hex)) continue;
+            SelectedPacket = item;
+            SearchStatus = $"Пакет {index + 1} из {Packets.Count}";
+            return true;
+        }
+        SearchStatus = "Совпадений нет.";
+        return false;
+    }
+
+    private static bool PacketMatches(PacketItemViewModel item, string query, string? hex)
+    {
+        static bool Contains(string value, string search) => value.Contains(search, StringComparison.OrdinalIgnoreCase);
+        static bool MatchesField(InspectionField field, string search) =>
+            Contains(field.Name, search) || Contains(field.Value, search) || field.Children.Any(child => MatchesField(child, search));
+        var packet = item.Packet;
+        return Contains(item.Summary, query) || Contains(item.Details, query) ||
+            Contains(packet.ValueText, query) || Contains(packet.Origin, query) ||
+            packet.Fields.Any(field => MatchesField(field, query)) ||
+            hex is not null && Convert.ToHexString(packet.Bytes).Contains(hex, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [RelayCommand] private void ApplyDecryption()
+    {
+        try
+        {
+            inspectionSecurity = DecryptionEnabled ? new InspectionSecurity(DecryptionAuthenticationKey,
+                DecryptionBlockKey, DecryptionDedicatedKey, DecryptionClientTitle, DecryptionServerTitle) : null;
+            securityVersion++;
+            textVersion++;
+            liveSession = -1;
+            lastCapture = 0;
+            Interlocked.Exchange(ref dirty, 1);
+            DecryptionStatus = DecryptionEnabled ? "Параметры применены. Для текста нажмите «Разобрать»." : "Расшифровка отключена.";
+            if (IsLive && IsActive) _ = RefreshLiveAsync();
+        }
+        catch (ArgumentException error) { DecryptionStatus = error.Message; }
+    }
+
     [RelayCommand] private void LiveSource() => SourceIndex = 0;
     [RelayCommand] private void TextSource() => SourceIndex = 1;
 
@@ -215,6 +293,7 @@ public sealed partial class PacketInspectorViewModel : ObservableObject, IDispos
         string input = InputText;
         int version = textVersion;
         int packetLimit = PacketLimit;
+        var security = inspectionSecurity;
         IsAnalyzing = true;
         textStatus = "Разбор лога…";
         if (IsText) AnalysisStatus = textStatus;
@@ -222,7 +301,7 @@ public sealed partial class PacketInspectorViewModel : ObservableObject, IDispos
         {
             var result = await Task.Run(() =>
             {
-                var packets = PacketAnalyzer.AnalyzeText(input, out int ignored, out long total, analysis.Token, packetLimit);
+                var packets = PacketAnalyzer.AnalyzeText(input, out int ignored, out long total, analysis.Token, packetLimit, security);
                 return (Packets: packets, Ignored: ignored, Total: total, AssemblyLayout: PacketAssemblyLayout.Create(packets));
             }, analysis.Token);
             analysis.Token.ThrowIfCancellationRequested();
@@ -263,6 +342,8 @@ public sealed partial class PacketInspectorViewModel : ObservableObject, IDispos
         try
         {
             if (Interlocked.Exchange(ref dirty, 0) == 0) return;
+            int version = securityVersion;
+            var security = inspectionSecurity;
             long clearedThroughCaptureId = trace.ClearedThroughCaptureId;
             int currentSession = trace.CurrentSessionId;
             var captures = trace.CapturesAfter(lastCapture, CaptureBatchSize, currentSession);
@@ -270,7 +351,7 @@ public sealed partial class PacketInspectorViewModel : ObservableObject, IDispos
             bool reset = liveSession != session || liveClearedThroughCaptureId != clearedThroughCaptureId;
             if (reset)
             {
-                liveAnalyzer = new(PacketLimit);
+                liveAnalyzer = new(PacketLimit, security);
                 liveSession = session;
                 liveClearedThroughCaptureId = clearedThroughCaptureId;
                 liveFaulted = false;
@@ -298,7 +379,7 @@ public sealed partial class PacketInspectorViewModel : ObservableObject, IDispos
                     : previousAssemblyLayout;
                 return (FirstId: firstId, Changed: changed, AssemblyLayout: layout);
             }, stopToken);
-            if (disposed || trace.ClearedThroughCaptureId != clearedThroughCaptureId || trace.CurrentSessionId != session) return;
+            if (disposed || trace.ClearedThroughCaptureId != clearedThroughCaptureId || trace.CurrentSessionId != session || version != securityVersion) return;
             if (captures.Count > 0) lastCapture = captures[^1].Id;
             if (captures.Count == CaptureBatchSize) Interlocked.Exchange(ref dirty, 1);
             if (reset) { livePackets.Clear(); livePacketIndex.Clear(); selections.Remove(0); }
@@ -475,7 +556,18 @@ public sealed partial class PacketInspectorViewModel : ObservableObject, IDispos
         foreach (var field in flatFields)
             field.IsHighlighted = active is not null && field.Field.Ranges.Count > 0 && field.Field.Ranges.SequenceEqual(active.Ranges);
         foreach (var row in ByteRows)
-            foreach (var value in row.Bytes) value.IsHighlighted = active?.Contains(value.Offset) == true;
+        {
+            for (var i = 0; i < row.Bytes.Count; i++)
+            {
+                var value = row.Bytes[i];
+                value.IsHighlighted = active?.Contains(value.Offset) == true;
+                var previousHighlighted = i > 0 && active?.Contains(row.Bytes[i - 1].Offset) == true;
+                var nextHighlighted = i + 1 < row.Bytes.Count && active?.Contains(row.Bytes[i + 1].Offset) == true;
+                value.ByteBorderThickness = value.IsHighlighted
+                    ? new Thickness(previousHighlighted ? 0 : 1, 1, nextHighlighted ? 0 : 1, 1)
+                    : new Thickness(1);
+            }
+        }
         OnPropertyChanged(nameof(ActiveField)); OnPropertyChanged(nameof(FieldName));
         OnPropertyChanged(nameof(FieldValue)); OnPropertyChanged(nameof(FieldRanges));
         OnPropertyChanged(nameof(ByteHighlightText));

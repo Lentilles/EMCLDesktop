@@ -539,12 +539,12 @@
                             </TextBlock.IsVisible>
                         </TextBlock>
                         <StackPanel Spacing="{StaticResource Space-4}">
-                            <Button Classes="settings-navigation" Content="Подключение" Tag="Connection" Click="SettingsNavigationClick" HorizontalAlignment="Stretch" />
-                            <Button Classes="settings-navigation" Content="Адресация" Tag="Address" Click="SettingsNavigationClick" HorizontalAlignment="Stretch" />
-                            <Button Classes="settings-navigation" Content="Ассоциация и доступ" Tag="Association" Click="SettingsNavigationClick" HorizontalAlignment="Stretch" />
-                            <Button Classes="settings-navigation" Content="HighGMAC" Tag="HighGMAC" Click="SettingsNavigationClick" IsVisible="{Binding IsHighGmac}" HorizontalAlignment="Stretch" />
-                            <Button Classes="settings-navigation" Content="Параметры обмена" Tag="Exchange" Click="SettingsNavigationClick" HorizontalAlignment="Stretch" />
-                            <Button Classes="settings-navigation" Content="Продвинутые настройки" Tag="Advanced" Click="SettingsNavigationClick" HorizontalAlignment="Stretch" />
+                            <Button x:Name="ConnectionNavigationButton" Classes="settings-navigation selected" Content="Подключение" Tag="Connection" Click="SettingsNavigationClick" HorizontalAlignment="Stretch" />
+                            <Button x:Name="AddressNavigationButton" Classes="settings-navigation" Content="Адресация" Tag="Address" Click="SettingsNavigationClick" HorizontalAlignment="Stretch" />
+                            <Button x:Name="AssociationNavigationButton" Classes="settings-navigation" Content="Ассоциация и доступ" Tag="Association" Click="SettingsNavigationClick" HorizontalAlignment="Stretch" />
+                            <Button x:Name="HighGmacNavigationButton" Classes="settings-navigation" Content="HighGMAC" Tag="HighGMAC" Click="SettingsNavigationClick" IsVisible="{Binding IsHighGmac}" HorizontalAlignment="Stretch" />
+                            <Button x:Name="ExchangeNavigationButton" Classes="settings-navigation" Content="Параметры обмена" Tag="Exchange" Click="SettingsNavigationClick" HorizontalAlignment="Stretch" />
+                            <Button x:Name="AdvancedNavigationButton" Classes="settings-navigation" Content="Продвинутые настройки" Tag="Advanced" Click="SettingsNavigationClick" HorizontalAlignment="Stretch" />
                         </StackPanel>
                         <Border Height="1" Background="{StaticResource Border-Default}" />
                         <StackPanel Spacing="{StaticResource Space-10}">
@@ -620,13 +620,15 @@
                 <Border Classes="workspace-sidebar">
                     <StackPanel Spacing="{StaticResource Space-16}">
                         <TextBlock Text="Настройки" Classes="section-title" />
-                        <Button Classes="settings-navigation" Content="Общие" Tag="General" HorizontalAlignment="Stretch"
+                        <Button x:Name="GeneralSettingsButton" Classes="settings-navigation selected" Content="Общие" Tag="General" HorizontalAlignment="Stretch"
                                 Click="ApplicationSettingsNavigationClick" />
-                        <Button Classes="settings-navigation" Content="Обновления" Tag="Updates" HorizontalAlignment="Stretch"
+                        <Button x:Name="PacketInspectorSettingsButton" Classes="settings-navigation" Content="Анализатор пакетов" Tag="PacketInspector" HorizontalAlignment="Stretch"
+                                Click="ApplicationSettingsNavigationClick" />
+                        <Button x:Name="UpdateSettingsButton" Classes="settings-navigation" Content="Обновления" Tag="Updates" HorizontalAlignment="Stretch"
                                 Click="ApplicationSettingsNavigationClick" />
                     </StackPanel>
                 </Border>
-                <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled" Background="{StaticResource Background-1}">
+                <ScrollViewer x:Name="ApplicationSettingsScroll" Grid.Column="1" HorizontalScrollBarVisibility="Disabled" Background="{StaticResource Background-1}" ScrollChanged="ApplicationSettingsScrollChanged">
                     <StackPanel>
                         <Border x:Name="GeneralSettingsSection" Background="{StaticResource Background-1}"
                                 BorderBrush="{StaticResource Border-Subtle}" BorderThickness="{StaticResource BorderWidth-Bottom}"
@@ -635,6 +637,33 @@
                                 <TextBlock Text="Общие" Classes="section-title" />
                                 <TextBlock Text="Настройки приложения появятся здесь." Classes="muted"
                                            FontSize="{StaticResource FontSize-Label}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+                        <Border x:Name="PacketInspectorSettingsSection" Background="{StaticResource Background-1}"
+                                BorderBrush="{StaticResource Border-Subtle}" BorderThickness="{StaticResource BorderWidth-Bottom}"
+                                Padding="{StaticResource Padding-20}" DataContext="{Binding Inspector}" x:DataType="vm:PacketInspectorViewModel">
+                            <StackPanel Spacing="{StaticResource Space-8}" HorizontalAlignment="Left" MaxWidth="500">
+                                <TextBlock Text="Анализатор пакетов" Classes="section-title" />
+                                <TextBlock Text="Настройки выбранного подключения" Classes="muted" FontSize="{StaticResource FontSize-Label}" />
+                                <TextBlock Text="Пакетов в списке" />
+                                <ComboBox ItemsSource="{Binding PacketLimitOptions}" SelectedItem="{Binding PacketLimit}"
+                                          HorizontalAlignment="Stretch"
+                                          ToolTip.Tip="В инспекторе остаются последние пакеты. При увеличении лимита ранее удалённые записи не восстанавливаются. Полная трассировка доступна до очистки."
+                                          AutomationProperties.Name="Максимум пакетов в списке" />
+                                <TextBlock Text="Расшифровка DLMS (AES-GCM)" Classes="section-title" Margin="0,12,0,0" />
+                                <CheckBox Content="Расшифровывать пакеты" IsChecked="{Binding DecryptionEnabled}" />
+                                <TextBlock Text="Ключ аутентификации · 16 байт HEX" TextWrapping="Wrap" />
+                                <TextBox Text="{Binding DecryptionAuthenticationKey}" PasswordChar="●" />
+                                <TextBlock Text="Ключ шифрования · 16 байт HEX" TextWrapping="Wrap" />
+                                <TextBox Text="{Binding DecryptionBlockKey}" PasswordChar="●" />
+                                <TextBlock Text="Выделенный ключ · необязательно" TextWrapping="Wrap" />
+                                <TextBox Text="{Binding DecryptionDedicatedKey}" PasswordChar="●" />
+                                <TextBlock Text="System Title клиента · 8 байт HEX" TextWrapping="Wrap" />
+                                <TextBox Text="{Binding DecryptionClientTitle}" />
+                                <TextBlock Text="System Title прибора · 8 байт HEX" TextWrapping="Wrap" />
+                                <TextBox Text="{Binding DecryptionServerTitle}" />
+                                <Button Content="Применить" Classes="primary" HorizontalAlignment="Left" Command="{Binding ApplyDecryptionCommand}" />
+                                <TextBlock Text="{Binding DecryptionStatus}" TextWrapping="Wrap" />
                             </StackPanel>
                         </Border>
                         <Border x:Name="UpdateSettingsSection" Background="{StaticResource Background-1}"

@@ -69,6 +69,7 @@ internal sealed class MappedPayload(byte[] bytes, int[] offsets)
         for (int i = start; i < start + length; i++)
         {
             int offset = Offsets[i];
+            if (offset < 0) continue;
             if (ranges.Count > 0 && ranges[^1].Offset + ranges[^1].Length == offset)
                 ranges[^1] = ranges[^1] with { Length = ranges[^1].Length + 1 };
             else ranges.Add(new(offset, 1));

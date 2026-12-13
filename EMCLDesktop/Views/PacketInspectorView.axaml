@@ -98,6 +98,7 @@
             <Setter Property="BorderThickness" Value="{StaticResource BorderWidth-Thin}" />
             <Setter Property="Padding" Value="{StaticResource Padding-2-3}" />
             <Setter Property="MinWidth" Value="26" />
+            <Setter Property="Width" Value="26" />
             <Setter Property="MinHeight" Value="0" />
             <Setter Property="FontSize" Value="{StaticResource FontSize-Body}" />
             <Setter Property="FontFamily" Value="monospace" />
@@ -175,16 +176,18 @@
                                Text="Разбор выполняется локально. Текст и выбранный пакет сохраняются при смене режима." />
                 </Grid>
                 <StackPanel Grid.Row="3" Spacing="{StaticResource Space-6}">
-                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{StaticResource Space-4}">
-                        <TextBlock Text="Пакетов в списке" Classes="muted" FontSize="{StaticResource FontSize-Tiny}" VerticalAlignment="Center" />
-                        <ComboBox Grid.Column="1" ItemsSource="{Binding PacketLimitOptions}" SelectedItem="{Binding PacketLimit}"
-                                  Width="70" MinWidth="0" Padding="{StaticResource Padding-4-5}" FontSize="{StaticResource FontSize-Caption}"
-                                  ToolTip.Tip="В инспекторе остаются последние пакеты. При увеличении лимита ранее удалённые записи не восстанавливаются. Полная трассировка доступна до очистки."
-                                  AutomationProperties.Name="Максимум пакетов в списке" />
-                        <ToggleButton x:Name="AutoScrollToggle" Grid.Column="2" Classes="packet-autoscroll"
-                                      Content="↓ Автопрокрутка" Click="AutoScrollClick" Padding="{StaticResource Padding-4-5}" FontSize="{StaticResource FontSize-Tiny}"
-                                      ToolTip.Tip="Следить за последним пакетом" AutomationProperties.Name="Автопрокрутка к последнему пакету" />
+                    <ToggleButton x:Name="AutoScrollToggle" Classes="packet-autoscroll"
+                                  Content="↓ Автопрокрутка" Click="AutoScrollClick" Padding="{StaticResource Padding-4-5}" FontSize="{StaticResource FontSize-Tiny}"
+                                  HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                  ToolTip.Tip="Следить за последним пакетом" AutomationProperties.Name="Автопрокрутка к последнему пакету" />
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{StaticResource Space-6}">
+                        <TextBox x:Name="PacketSearchBox" Text="{Binding SearchText, Mode=TwoWay}" KeyDown="PacketSearchKeyDown"
+                                 PlaceholderText="Поиск: OBIS, поле, HEX" ToolTip.Tip="Поиск по пакетам, их полям и байтам" />
+                        <Button Grid.Column="1" Content="↑" Classes="secondary" Click="FindPreviousClick" ToolTip.Tip="Предыдущее совпадение" AutomationProperties.Name="Предыдущее совпадение" />
+                        <Button Grid.Column="2" Content="↓" Classes="secondary" Click="FindNextClick" ToolTip.Tip="Следующее совпадение" AutomationProperties.Name="Следующее совпадение" />
                     </Grid>
+                    <TextBlock Text="{Binding SearchStatus}" Classes="muted" FontSize="{StaticResource FontSize-Caption}" TextWrapping="Wrap"
+                               IsVisible="{Binding SearchStatus, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}" />
                     <TextBlock Text="{Binding AnalysisStatus}" Classes="muted" FontSize="{StaticResource FontSize-Caption}" TextWrapping="Wrap"
                                IsVisible="{Binding AnalysisStatus, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}" />
                 </StackPanel>
@@ -284,6 +287,7 @@
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate x:DataType="vm:InspectorByteViewModel">
                                                     <Button Content="{Binding Hex}" Classes="hex-byte" Classes.highlighted="{Binding IsHighlighted}"
+                                                            BorderThickness="{Binding ByteBorderThickness}"
                                                             Classes.error="{Binding IsError}"
                                                             ToolTip.Tip="{Binding Description}" AutomationProperties.Name="{Binding Description}"
                                                             PointerEntered="BytePointerEntered" PointerExited="BytePointerExited"

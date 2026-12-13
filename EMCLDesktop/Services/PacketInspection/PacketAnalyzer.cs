@@ -22,8 +22,13 @@ public sealed class PacketAnalyzer
     private readonly Queue<long> packetOrder = [];
     private readonly HashSet<long> changedPackets = [];
     private int packetLimit;
+    private readonly InspectionSecurity? security;
 
-    public PacketAnalyzer(int packetLimit = MaxPackets) => SetPacketLimit(packetLimit);
+    public PacketAnalyzer(int packetLimit = MaxPackets, InspectionSecurity? security = null)
+    {
+        this.security = security;
+        SetPacketLimit(packetLimit);
+    }
 
     public long TotalPackets => nextId;
     public long FirstPacketId => packetOrder.TryPeek(out long id) ? id : nextId + 1;
@@ -85,9 +90,9 @@ public sealed class PacketAnalyzer
         AnalyzeText(text, out ignoredLines, out _, cancellationToken, packetLimit);
 
     public static IReadOnlyList<InspectedPacket> AnalyzeText(string text, out int ignoredLines, out long totalPackets,
-        CancellationToken cancellationToken = default, int packetLimit = MaxPackets)
+        CancellationToken cancellationToken = default, int packetLimit = MaxPackets, InspectionSecurity? security = null)
     {
-        var analyzer = new PacketAnalyzer(packetLimit);
+        var analyzer = new PacketAnalyzer(packetLimit, security);
         ignoredLines = 0;
         foreach (var (runs, isByteDump) in LogTextExtractor.ReadLines(text, cancellationToken))
         {
@@ -553,6 +558,22 @@ public sealed class PacketAnalyzer
             return;
         }
         var inspection = ApduFieldDecoder.Decode(payload);
+        if (inspection.Kind == "Защищённый DLMS APDU" && security is not null && payload.Offsets.Any(offset => offset >= 0))
+        {
+            try
+            {
+                string direction = packet.Direction is "TX" or "RX" ? packet.Direction : sender is "TX" or "RX" ? sender : ApduDirection(payload.Bytes[0]);
+                byte[] clear = security.Unprotect(payload.Bytes, direction);
+                var decoded = new MappedPayload(clear, Enumerable.Repeat(-1, clear.Length).ToArray());
+                ReadApdu(packet with { Direction = direction }, decoded, scope, sender,
+                    [.. outer, inspection.Field, new InspectionField("Расшифрованный APDU", Convert.ToHexString(clear), [], [])]);
+                return;
+            }
+            catch (Exception error) when (error is System.Security.Cryptography.CryptographicException or InvalidOperationException or ArgumentException)
+            {
+                inspection = inspection with { Diagnostic = $"Не удалось расшифровать APDU: {error.Message}", HasError = true };
+            }
+        }
         if (packet.Direction == "?") packet = packet with { Direction = ApduDirection(payload.Bytes[0]) };
         if (sender == "?") sender = packet.Direction;
         packet = packet with { Kind = inspection.Kind, Fields = [.. outer, inspection.Field],
@@ -742,7 +763,7 @@ public sealed class PacketAnalyzer
         {
             part.Packet.Bytes.CopyTo(raw, shift);
             data.AddRange(part.Payload.Bytes);
-            offsets.AddRange(part.Payload.Offsets.Select(offset => offset + shift));
+            offsets.AddRange(part.Payload.Offsets.Select(offset => offset < 0 ? -1 : offset + shift));
             sourceFields.Add(InspectionField.At($"Исходный пакет № {part.Packet.Id}", part.Packet.Kind, shift, part.Packet.Bytes.Length));
             shift += part.Packet.Bytes.Length;
         }

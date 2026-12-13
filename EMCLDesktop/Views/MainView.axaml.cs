@@ -20,6 +20,7 @@ public partial class MainView : UserControl
     public MainView()
     {
         InitializeComponent();
+        ConnectionSettings.CurrentSectionChanged += SelectConnectionSettingsSection;
         Connections.PropertyChanged += ConnectionsPropertyChanged;
         ShowSelectedSession();
     }
@@ -108,6 +109,16 @@ public partial class MainView : UserControl
             ConnectionSettings.NavigateTo(section);
     }
 
+    private void SelectConnectionSettingsSection(string section)
+    {
+        ConnectionNavigationButton.Classes.Set("selected", section == "Connection");
+        AddressNavigationButton.Classes.Set("selected", section == "Address");
+        AssociationNavigationButton.Classes.Set("selected", section == "Association");
+        HighGmacNavigationButton.Classes.Set("selected", section == "HighGMAC");
+        ExchangeNavigationButton.Classes.Set("selected", section == "Exchange");
+        AdvancedNavigationButton.Classes.Set("selected", section == "Advanced");
+    }
+
     private void ApplicationSettingsNavigationClick(object? sender, RoutedEventArgs e)
     {
         if (sender is not Control { Tag: string section }) return;
@@ -115,9 +126,32 @@ public partial class MainView : UserControl
         {
             "General" => GeneralSettingsSection,
             "Updates" => UpdateSettingsSection,
+            "PacketInspector" => PacketInspectorSettingsSection,
             _ => null
         };
-        target?.BringIntoView();
+        if (target?.TranslatePoint(new Point(), ApplicationSettingsScroll) is not { } position) return;
+        ApplicationSettingsScroll.Offset = new Vector(0, ApplicationSettingsScroll.Offset.Y + position.Y);
+        SelectApplicationSettingsSection(section);
+    }
+
+    private void ApplicationSettingsScrollChanged(object? sender, ScrollChangedEventArgs e)
+    {
+        if (e.Source != ApplicationSettingsScroll || ApplicationSettingsScroll.Viewport.Height <= 0) return;
+        var scroll = ApplicationSettingsScroll;
+        var maxOffset = System.Math.Max(0, scroll.Extent.Height - scroll.Viewport.Height);
+        string section = "General";
+        if (maxOffset > 0 && scroll.Offset.Y >= maxOffset - 1)
+            section = "Updates";
+        else if (PacketInspectorSettingsSection.TranslatePoint(new Point(), scroll) is { } inspector && inspector.Y <= 1)
+            section = "PacketInspector";
+        SelectApplicationSettingsSection(section);
+    }
+
+    private void SelectApplicationSettingsSection(string section)
+    {
+        GeneralSettingsButton.Classes.Set("selected", section == "General");
+        PacketInspectorSettingsButton.Classes.Set("selected", section == "PacketInspector");
+        UpdateSettingsButton.Classes.Set("selected", section == "Updates");
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)

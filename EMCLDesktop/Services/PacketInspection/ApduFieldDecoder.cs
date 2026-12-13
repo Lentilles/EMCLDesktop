@@ -36,7 +36,7 @@ internal sealed class ApduFieldDecoder(MappedPayload payload)
             _ => $"Ошибка DLMS: {result.Error}"
         };
         if (kind == "Защищённый DLMS APDU")
-            diagnostic = "Защищённый APDU: содержимое зашифровано. Нужны ключи и поддержка расшифровки в EMCL; показаны исходные байты.";
+            diagnostic = "Защищённый APDU: содержимое зашифровано. Укажите параметры расшифровки; показаны исходные байты.";
         try
         {
             if (result.Status == DecodeStatus.Done && result.Value is { } decoded)

@@ -41,7 +41,8 @@
             <Setter Property="StrokeThickness" Value="{StaticResource StrokeWidth-1p8}" />
         </Style>
     </UserControl.Styles>
-    <ScrollViewer HorizontalScrollBarVisibility="Disabled" Background="{StaticResource Background-1}">
+    <ScrollViewer x:Name="SettingsScroll" HorizontalScrollBarVisibility="Disabled" Background="{StaticResource Background-1}"
+                  ScrollChanged="SettingsScrollChanged">
         <StackPanel Spacing="{StaticResource Space-0}" HorizontalAlignment="Stretch">
             <StackPanel>
                 <Border x:Name="ConnectionSection" Classes="settings-section">

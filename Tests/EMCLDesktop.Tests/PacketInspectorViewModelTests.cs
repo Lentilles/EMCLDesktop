@@ -15,6 +15,29 @@ public class PacketInspectorViewModelTests
     private static readonly byte[] AssociationObjectListGet = Convert.FromHexString("C001C1000F0000280000FF0200");
 
     [Fact]
+    public async Task Search_FindsDecodedFieldsAndHex_AndWrapsInBothDirections()
+    {
+        using var inspector = new PacketInspectorViewModel(new DiagnosticTrace()) { SourceIndex = 1 };
+        inspector.InputText = $"TX: {FormatHex(GetRequestApdu)}\nRX: {FormatHex(GetResponseApdu)}\nTX: {FormatHex(GetRequestApdu)}";
+        await inspector.AnalyzeTextCommand.ExecuteAsync(null);
+        inspector.SearchText = "GET request";
+        Assert.True(inspector.FindPacket());
+        Assert.Same(inspector.Packets[0], inspector.SelectedPacket);
+        Assert.True(inspector.FindPacket());
+        Assert.Same(inspector.Packets[2], inspector.SelectedPacket);
+        Assert.True(inspector.FindPacket());
+        Assert.Same(inspector.Packets[0], inspector.SelectedPacket);
+        Assert.True(inspector.FindPacket(backwards: true));
+        Assert.Same(inspector.Packets[2], inspector.SelectedPacket);
+        inspector.SearchText = "C4 01 C1";
+        Assert.True(inspector.FindPacket());
+        Assert.Same(inspector.Packets[1], inspector.SelectedPacket);
+        inspector.SearchText = "совпадения не существует";
+        Assert.False(inspector.FindPacket());
+        Assert.Equal("Совпадений нет.", inspector.SearchStatus);
+    }
+
+    [Fact]
     public async Task AnalyzeTextCommand_ApduLog_PopulatesPacketsAndSelectsFirst()
     {
         // Arrange

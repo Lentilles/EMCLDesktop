@@ -214,6 +214,21 @@ public partial class PacketInspectorView : UserControl
     private void PacketsChanged(object? sender, NotifyCollectionChangedEventArgs e) => RequestScrollToLast();
     private void AutoScrollClick(object? sender, RoutedEventArgs e) => RequestScrollToLast();
 
+    private void FindNextClick(object? sender, RoutedEventArgs e) => FindPacket(false);
+    private void FindPreviousClick(object? sender, RoutedEventArgs e) => FindPacket(true);
+    private void PacketSearchKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        FindPacket((e.KeyModifiers & KeyModifiers.Shift) != 0);
+        e.Handled = true;
+    }
+    private void FindPacket(bool backwards)
+    {
+        if (Inspector?.FindPacket(backwards) != true) return;
+        AutoScrollToggle.IsChecked = false;
+        if (Inspector.SelectedPacket is { } packet) PacketList.ScrollIntoView(packet);
+    }
+
     private void RequestScrollToLast()
     {
         if (!isLoaded || AutoScrollToggle.IsChecked != true || scrollPending) return;

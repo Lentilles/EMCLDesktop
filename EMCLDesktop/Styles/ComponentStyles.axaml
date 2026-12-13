@@ -135,6 +135,11 @@
         <Setter Property="Padding" Value="{StaticResource Padding-14-10}" />
         <Setter Property="Cursor" Value="Hand" />
     </Style>
+    <Style Selector="Button.settings-navigation.selected /template/ ContentPresenter#PART_ContentPresenter,
+                     Button.settings-navigation.selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource Selection}" />
+        <Setter Property="Foreground" Value="{StaticResource Accent-Bright}" />
+    </Style>
     <Style Selector="Button.settings-navigation:pointerover /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Background" Value="{StaticResource Background-Hover}" />
         <Setter Property="Foreground" Value="{StaticResource Text-Heading}" />
