@@ -28,6 +28,7 @@ public sealed partial class MeterObjectViewModel(LogicalName logicalName, ushort
     public ushort ClassId { get; } = classId;
     public byte ClassVersion { get; } = classVersion;
     public string ClassName { get; } = className ?? UnknownClassName;
+    public bool IsCustom { get; init; }
     public string? ObjectListError { get; init; }
     public bool HasObjectListError => !string.IsNullOrWhiteSpace(ObjectListError);
     public string Title => $"{Obis}  ·  {ClassName}";

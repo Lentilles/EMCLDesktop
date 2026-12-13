@@ -27,10 +27,10 @@ internal static class SavedConfiguration
             var methods = obj.Methods.Select(method => new SavedMethod(method.Index, method.Name,
                 method.ParameterType, method.Access)).ToArray();
             return new SavedObject(obj.Obis, obj.ClassId, obj.ClassVersion, obj.ClassName,
-                attributes, methods, obj.ObjectListError);
+                attributes, methods, obj.ObjectListError, obj.IsCustom);
         }).ToArray());
 
-    public static MeterObjectViewModel[] RestoreCatalog(SavedCatalog catalog)
+    public static MeterObjectViewModel[] RestoreCatalog(SavedCatalog catalog, bool forceCustom = false)
     {
         if (catalog.Objects is null)
             throw new FormatException("В сохранённом каталоге отсутствует список объектов.");
@@ -49,7 +49,8 @@ internal static class SavedConfiguration
             var obj = new MeterObjectViewModel(logicalName, saved.ClassId,
                 saved.ClassVersion, definition?.Name ?? saved.ClassName)
             {
-                ObjectListError = saved.ObjectListError
+                ObjectListError = saved.ObjectListError,
+                IsCustom = forceCustom || saved.IsCustom
             };
             foreach (var item in saved.Attributes)
             {
@@ -89,7 +90,7 @@ internal static class SavedConfiguration
 
 internal sealed record SavedCatalog(SavedObject[] Objects);
 internal sealed record SavedObject(string Obis, ushort ClassId, byte ClassVersion, string? ClassName,
-    SavedAttribute[] Attributes, SavedMethod[] Methods, string? ObjectListError = null);
+    SavedAttribute[] Attributes, SavedMethod[] Methods, string? ObjectListError = null, bool IsCustom = false);
 internal sealed record SavedAttribute(sbyte Index, string? Name, string? Type, bool HasDeclaredType,
     string? Access, bool CanRead, string? Value);
 internal sealed record SavedMethod(sbyte Index, string? Name, string? ParameterType, string? Access);

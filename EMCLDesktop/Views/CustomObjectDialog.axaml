@@ -1,0 +1,36 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:EMCLDesktop.ViewModels"
+             x:Class="EMCLDesktop.Views.CustomObjectDialog"
+             x:DataType="vm:MainViewModel">
+    <Border Classes="panel" Padding="{StaticResource Padding-16}">
+        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="{StaticResource Space-12}">
+            <TextBlock Text="Добавить OBIS" Classes="section-title" />
+            <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Spacing="{StaticResource Space-8}">
+                    <StackPanel Spacing="{StaticResource Space-5}">
+                        <TextBlock Text="OBIS" Classes="field-label" />
+                        <TextBox x:Name="ObisInput" Text="{Binding CustomObis, Mode=TwoWay}" PlaceholderText="0.0.0.0.0.255" />
+                    </StackPanel>
+                    <StackPanel Spacing="{StaticResource Space-5}">
+                        <TextBlock Text="ID класса" Classes="field-label" />
+                        <TextBox Text="{Binding CustomClassId, Mode=TwoWay}" />
+                    </StackPanel>
+                    <StackPanel Spacing="{StaticResource Space-5}">
+                        <TextBlock Text="Версия класса" Classes="field-label" />
+                        <TextBox Text="{Binding CustomClassVersion, Mode=TwoWay}" />
+                    </StackPanel>
+                    <StackPanel Spacing="{StaticResource Space-5}">
+                        <TextBlock Text="Количество атрибутов для неизвестного класса" Classes="field-label" TextWrapping="Wrap" />
+                        <TextBox Text="{Binding CustomAttributeCount, Mode=TwoWay}" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding CustomObjectError}" Foreground="{StaticResource Error-Search}" TextWrapping="Wrap" />
+                </StackPanel>
+            </ScrollViewer>
+            <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="{StaticResource Space-8}">
+                <Button Classes="secondary" Content="Отмена" Click="CloseClick" />
+                <Button Classes="primary" Content="Добавить" Click="AddClick" />
+            </StackPanel>
+        </Grid>
+    </Border>
+</UserControl>

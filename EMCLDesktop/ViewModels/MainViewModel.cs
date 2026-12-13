@@ -73,9 +73,17 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
         new("GeneralProtection", DlmsConformance.GeneralProtection, "Общий механизм защиты сообщений DLMS.")
     ];
     public ObservableCollection<MeterObjectViewModel> Objects { get; } = [];
+    private readonly List<MeterObjectViewModel> customObjects = [];
+    private readonly CustomObjectProfile customProfile;
     public ObservableCollection<ObjectGroupViewModel> VisibleGroups { get; } = [];
     private readonly Dictionary<(ushort ClassId, byte ClassVersion), bool> groupExpansion = [];
     private bool defaultGroupExpansion = true;
+
+    [ObservableProperty] public partial string CustomObis { get; set; } = "";
+    [ObservableProperty] public partial string CustomClassId { get; set; } = "1";
+    [ObservableProperty] public partial string CustomClassVersion { get; set; } = "0";
+    [ObservableProperty] public partial string CustomAttributeCount { get; set; } = "2";
+    [ObservableProperty] public partial string CustomObjectError { get; set; } = "";
 
     [ObservableProperty] public partial string Transport { get; set; } = "TCP";
     [ObservableProperty] public partial string SerialPortName { get; set; } = "";
@@ -230,8 +238,14 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
 
     public MainViewModel() : this([]) => RefreshTemplates();
 
-    internal MainViewModel(ObservableCollection<string> savedConfigurations)
+    internal MainViewModel(ObservableCollection<string> savedConfigurations, CustomObjectProfile? profile = null)
     {
+        customProfile = profile ?? CustomObjectProfile.Default;
+        customProfile.Changed += OnCustomProfileChanged;
+        customObjects.AddRange(customProfile.GetObjects());
+        foreach (var obj in customObjects) Objects.Add(obj);
+        ApplyObjectFilter();
+        if (customProfile.LoadError is { } error) ReportError($"Не удалось загрузить пользовательские OBIS: {error}");
         SavedConfigurations = savedConfigurations;
         Inspector = new(trace);
         trace.Changed += OnTraceChanged;
@@ -471,6 +485,21 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 {
                     preserveCatalog = true;
                     loadWarnings.Add("каталог не удалось прочитать и он не заменён");
+                }
+            }
+            MeterObjectViewModel[]? importedCustomObjects = null;
+            if (root.TryGetProperty("customCatalog", out var customCatalogElement))
+            {
+                try
+                {
+                    var customCatalog = JsonSerializer.Deserialize<SavedCatalog>(
+                        customCatalogElement.GetRawText(), SavedConfiguration.JsonOptions)
+                        ?? throw new FormatException("Не удалось прочитать пользовательский каталог.");
+                    importedCustomObjects = SavedConfiguration.RestoreCatalog(customCatalog, forceCustom: true);
+                }
+                catch (Exception error) when (error is JsonException or FormatException or ArgumentException or InvalidOperationException)
+                {
+                    loadWarnings.Add("пользовательский каталог не удалось прочитать и он не изменён");
                 }
             }
             bool legacy = root.TryGetProperty("connection", out var connectionSettings);
@@ -742,8 +771,13 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
             if (root.TryGetProperty("limits", out _)) limits = importedLimits;
             if (savedObjects != null)
             {
-                foreach (var obj in savedObjects) Objects.Add(obj);
-                ApplyObjectFilter();
+                foreach (var obj in savedObjects.Where(obj => !obj.IsCustom)) Objects.Add(obj);
+                ImportLegacyCustomObjects(savedObjects.Where(obj => obj.IsCustom), loadWarnings);
+            }
+            if (importedCustomObjects != null) ImportLegacyCustomObjects(importedCustomObjects, loadWarnings);
+            RefreshCustomObjects();
+            if (savedObjects != null)
+            {
                 Status = $"Настройки и каталог загружены из JSON: {Objects.Count} объектов. Для чтения значений подключитесь.";
             }
             else
@@ -864,7 +898,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
                     maxCollectionItems = options.Limits.MaxCollectionItems,
                     maxBlockCount = options.Limits.MaxBlockCount
                 },
-                catalog = SavedConfiguration.CaptureCatalog(Objects)
+                catalog = SavedConfiguration.CaptureCatalog(Objects.Where(obj => !obj.IsCustom))
             };
             await JsonSerializer.SerializeAsync(stream, snapshot, SavedConfiguration.JsonOptions, operation.Token);
             await stream.FlushAsync(operation.Token);
@@ -942,6 +976,52 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
     private static string MethodInvokeUnavailableReason(MeterObjectViewModel obj, MethodViewModel method,
         MeterConnection? meter) => meter?.InvokeUnavailableReason(obj.ClassId, obj.LogicalName, method.Index)
         ?? "Подключитесь к счётчику для вызова метода.";
+
+    [RelayCommand]
+    private void AddCustomObject()
+    {
+        if (!CanSelectObjects) return;
+        try
+        {
+            var name = LogicalName.Parse(CustomObis.Trim());
+            if (!ushort.TryParse(CustomClassId, out var classId) || classId == 0)
+                throw new FormatException("Укажите ID класса от 1 до 65535.");
+            if (!byte.TryParse(CustomClassVersion, out var version))
+                throw new FormatException("Укажите версию класса от 0 до 255.");
+            if (Objects.Any(item => item.LogicalName == name))
+                throw new FormatException("Объект с таким OBIS уже есть в каталоге.");
+            var definition = CatalogDefinitions.Find(classId, version);
+            if (definition is null && (!sbyte.TryParse(CustomAttributeCount, out var parsedCount) || parsedCount < 1))
+                throw new FormatException("Укажите количество атрибутов от 1 до 127.");
+            var obj = new MeterObjectViewModel(name, classId, version, definition?.Name) { IsCustom = true };
+            if (definition is not null)
+            {
+                foreach (var attribute in definition.Attributes.OrderBy(item => item.Index))
+                    obj.Attributes.Add(new(attribute.Index, attribute.Name, attribute.Type?.ToString(), "Не указан ассоциацией", true));
+                foreach (var method in definition.Methods.OrderBy(item => item.Index))
+                    obj.Methods.Add(new(method.Index, method.Name, method.ParameterType?.ToString(), "Не указан ассоциацией"));
+            }
+            else
+            {
+                int count = int.Parse(CustomAttributeCount, CultureInfo.InvariantCulture);
+                for (int i = 1; i <= count; i++)
+                    obj.Attributes.Add(new((sbyte)i, null, i == 1 ? "OctetString (9)" : null, "Не указан ассоциацией", true));
+            }
+            if (!obj.Attributes.Any(item => item.Index == CosemObject.LogicalNameAttributeIndex))
+                obj.Attributes.Insert(0, new(CosemObject.LogicalNameAttributeIndex, null, "OctetString (9)", "Не указан ассоциацией", true));
+            customProfile.AddMissing([obj]);
+            obj = customObjects.Single(item => item.LogicalName == name);
+            SearchText = "";
+            ApplyObjectFilter();
+            SelectedObject = obj;
+            CustomObjectError = "";
+            Status = $"Добавлен пользовательский объект {obj.Obis}.";
+        }
+        catch (Exception error) when (error is FormatException or ArgumentException or OverflowException or IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            CustomObjectError = $"Не удалось добавить объект: {error.Message}";
+        }
+    }
 
     [RelayCommand]
     private void ExpandAllGroups() => SetGroupExpansion(true);
@@ -1496,6 +1576,36 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
         SelectedObject = null;
         Objects.Clear();
         foreach (var row in rows) Objects.Add(row);
+        RefreshCustomObjects();
+    }
+
+    private void ImportLegacyCustomObjects(IEnumerable<MeterObjectViewModel> objects, List<string> warnings)
+    {
+        var entries = objects.ToArray();
+        if (entries.Length == 0) return;
+        try { customProfile.AddMissing(entries); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            warnings.Add($"не удалось сохранить пользовательские OBIS: {error.Message}");
+        }
+    }
+
+    private void OnCustomProfileChanged(object? sender, EventArgs e)
+    {
+        var existing = customObjects.ToDictionary(item => item.LogicalName);
+        var updated = customProfile.GetObjects();
+        customObjects.Clear();
+        foreach (var item in updated)
+            customObjects.Add(existing.GetValueOrDefault(item.LogicalName) ?? item);
+        RefreshCustomObjects();
+    }
+
+    private void RefreshCustomObjects()
+    {
+        foreach (var obj in Objects.Where(item => item.IsCustom).ToArray()) Objects.Remove(obj);
+        var reportedNames = Objects.Select(obj => obj.LogicalName).ToHashSet();
+        foreach (var obj in customObjects)
+            if (!reportedNames.Contains(obj.LogicalName)) Objects.Add(obj);
         ApplyObjectFilter();
     }
 
@@ -2149,6 +2259,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
     {
         if (Interlocked.Exchange(ref disposed, 1) != 0) return;
         Inspector.Dispose();
+        customProfile.Changed -= OnCustomProfileChanged;
         trace.Changed -= OnTraceChanged;
         var pendingOperation = activeOperation?.Completion.Task;
         shutdown.Cancel();

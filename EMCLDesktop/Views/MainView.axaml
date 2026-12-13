@@ -110,6 +110,9 @@
                                            Foreground="{StaticResource Accent}" FontWeight="SemiBold"
                                            VerticalAlignment="Center" />
                             </Grid>
+                            <Button Content="Добавить OBIS" Classes="secondary member-action"
+                                    IsEnabled="{Binding CanSelectObjects}"
+                                    Click="OpenCustomObjectClick" HorizontalAlignment="Stretch" />
                             <Button Content="Считать дерево" Classes="secondary member-action"
                                     Command="{Binding ReadTreeCommand}" HorizontalAlignment="Stretch" />
                             <ContentControl Content="{Binding}" ContentTemplate="{StaticResource TreeReadProgressTemplate}"
@@ -161,6 +164,7 @@
                                                                 Click="SelectObjectClick">
                                                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space-6}">
                                                                 <TextBlock Text="{Binding Obis}" FontSize="{StaticResource FontSize-Label}" />
+                                                                <TextBlock Text="ПОЛЬЗ." IsVisible="{Binding IsCustom}" Foreground="{StaticResource Accent}" FontSize="{StaticResource FontSize-Caption}" FontWeight="SemiBold" ToolTip.Tip="Пользовательский объект" AutomationProperties.Name="Пользовательский объект" />
                                                                 <TextBlock Text="!" Foreground="{StaticResource Warning}" FontWeight="Bold" FontSize="{StaticResource FontSize-Label}"
                                                                            IsVisible="{Binding HasObjectListError}"
                                                                            ToolTip.Tip="{Binding ObjectListError}" />

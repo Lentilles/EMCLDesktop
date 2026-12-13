@@ -256,6 +256,22 @@ public partial class MainView : UserControl
         }
     }
 
+    private void OpenCustomObjectClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Control source || DataContext is not MainViewModel viewModel) return;
+        viewModel.CustomObjectError = "";
+        var dialog = new CustomObjectDialog { DataContext = viewModel };
+        dialog.CloseRequested += (_, _) => CloseObjectDialog();
+        dialog.AddRequested += (_, _) =>
+        {
+            int previousCount = viewModel.Objects.Count;
+            viewModel.AddCustomObjectCommand.Execute(null);
+            if (viewModel.Objects.Count > previousCount) CloseObjectDialog();
+        };
+        ShowObjectDialog(dialog, source, 420);
+        dialog.FocusObis();
+    }
+
     private async void CopyObisClick(object? sender, RoutedEventArgs e)
     {
         if (sender is not Control { DataContext: MeterObjectViewModel obj } ||
