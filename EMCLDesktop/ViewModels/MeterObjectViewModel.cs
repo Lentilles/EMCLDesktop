@@ -100,6 +100,7 @@ public sealed partial class AttributeViewModel(sbyte index, string? name, string
     public bool HasDeclaredType { get; } = type is not null;
     [ObservableProperty] public partial string Type { get; set; } = type ?? UnspecifiedType;
     public string Access { get; } = access;
+    internal byte? RawAccessMode { get; init; }
     public bool CanRead { get; } = canRead;
     [ObservableProperty] public partial bool IsReadEnabled { get; set; } = true;
     [ObservableProperty]

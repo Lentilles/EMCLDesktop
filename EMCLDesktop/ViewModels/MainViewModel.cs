@@ -31,6 +31,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
     private const int ApplicationSettingsTabIndex = 4;
 
     private MeterConnection? connection;
+    private SavedCatalogAssociation? catalogAssociation;
     private Task closingConnectionTask = Task.CompletedTask;
     private MeterObjectViewModel? previousSelectedObject;
     private int selectionVersion;
@@ -511,6 +512,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 return value;
             }
             MeterObjectViewModel[]? savedObjects = null;
+            SavedCatalogAssociation? savedCatalogAssociation = null;
             bool preserveCatalog = !root.TryGetProperty("catalog", out var catalogElement);
             if (!preserveCatalog)
             {
@@ -520,6 +522,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
                         catalogElement.GetRawText(), SavedConfiguration.JsonOptions)
                         ?? throw new FormatException("Не удалось прочитать сохранённый каталог.");
                     savedObjects = SavedConfiguration.RestoreCatalog(catalog);
+                    savedCatalogAssociation = catalog.Association;
                 }
                 catch (Exception error) when (error is JsonException or FormatException or ArgumentException or InvalidOperationException)
                 {
@@ -811,6 +814,10 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
             if (root.TryGetProperty("limits", out _)) limits = importedLimits;
             if (savedObjects != null)
             {
+                catalogAssociation = savedCatalogAssociation;
+                if (catalogAssociation is null && byte.TryParse(AssociationVersion, out byte version) &&
+                    ushort.TryParse(ClientAddress, out ushort clientAddress))
+                    catalogAssociation = new(version, AssociationObis.Trim(), clientAddress, Authentication);
                 foreach (var obj in savedObjects.Where(obj => !obj.IsCustom)) Objects.Add(obj);
                 ImportLegacyCustomObjects(savedObjects.Where(obj => obj.IsCustom), loadWarnings);
             }
@@ -818,7 +825,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
             RefreshCustomObjects();
             if (savedObjects != null)
             {
-                Status = $"Настройки и каталог загружены из JSON: {Objects.Count} объектов. Для чтения значений подключитесь.";
+                Status = $"Настройки и каталог загружены из JSON: {Objects.Count} объектов. Для работы со счётчиком подключитесь.";
             }
             else
             {
@@ -938,7 +945,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
                     maxCollectionItems = options.Limits.MaxCollectionItems,
                     maxBlockCount = options.Limits.MaxBlockCount
                 },
-                catalog = SavedConfiguration.CaptureCatalog(Objects.Where(obj => !obj.IsCustom))
+                catalog = SavedConfiguration.CaptureCatalog(Objects.Where(obj => !obj.IsCustom), catalogAssociation)
             };
             await JsonSerializer.SerializeAsync(stream, snapshot, SavedConfiguration.JsonOptions, operation.Token);
             await stream.FlushAsync(operation.Token);
@@ -998,8 +1005,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
         foreach (var attribute in obj.Attributes)
         {
             attribute.IsReadEnabled = isIdle;
-            string reason = connection?.WriteUnavailableReason(obj.ClassId, obj.LogicalName, attribute.Index)
-                ?? "Подключитесь к счётчику для записи.";
+            string reason = WriteUnavailableReason(obj, attribute);
             attribute.WriteUnavailableReason = reason.Length == 0 ? null : reason;
             attribute.IsWriteEnabled = isIdle && IsConnected && reason.Length == 0;
         }
@@ -1222,7 +1228,10 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 trace.Add($"Serial: BaudRate={serial.BaudRate}, DataBits={serial.DataBits}, " +
                           $"Parity={serial.Parity}, StopBits={serial.StopBits}, Handshake={serial.Handshake}, " +
                           $"DTR={serial.DtrEnable}, RTS={serial.RtsEnable}");
-            connection = await MeterConnection.OpenAsync(attemptedOptions, trace, cancellationToken);
+            var savedAccess = catalogAssociation == SavedCatalogAssociation.FromOptions(attemptedOptions)
+                ? SavedConfiguration.CaptureAttributeAccess(Objects, attemptedOptions.AssociationVersion)
+                : null;
+            connection = await MeterConnection.OpenAsync(attemptedOptions, trace, savedAccess, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             connection.KeepAliveFailed += OnKeepAliveFailed;
             IsConnected = true;
@@ -1588,7 +1597,10 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 definedAttributes.TryGetValue(index, out var definition);
                 reportedAttributes.TryGetValue(index, out var access);
                 var attribute = new AttributeViewModel(index, definition?.Name, definition?.Type?.ToString(),
-                    DlmsDisplay.AttributeAccess(access, imported.Access.AssociationVersion), meter.CanRead(access));
+                    DlmsDisplay.AttributeAccess(access, imported.Access.AssociationVersion), meter.CanRead(access))
+                {
+                    RawAccessMode = access?.RawMode
+                };
                 if (index == CosemObject.LogicalNameAttributeIndex && !attribute.HasDeclaredType)
                     attribute.Type = "OctetString (9)";
                 if (!attribute.HasDeclaredType && previous?.Attributes.FirstOrDefault(item =>
@@ -1613,6 +1625,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
             }
             rows.Add(row);
         }
+        catalogAssociation = meter.CatalogAssociation;
         SelectedObject = null;
         Objects.Clear();
         foreach (var row in rows) Objects.Add(row);

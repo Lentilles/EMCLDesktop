@@ -1,5 +1,8 @@
+using System.Collections.Immutable;
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using EMCL.Core.Access;
 using EMCL.Core.Objects;
 using EMCLDesktop.ViewModels;
 
@@ -18,17 +21,40 @@ internal static class SavedConfiguration
         WriteIndented = true
     };
 
-    public static SavedCatalog CaptureCatalog(IEnumerable<MeterObjectViewModel> objects) =>
+    public static SavedCatalog CaptureCatalog(IEnumerable<MeterObjectViewModel> objects,
+        SavedCatalogAssociation? association = null) =>
         new(objects.Select(obj =>
         {
             var attributes = obj.Attributes.Select(attribute => new SavedAttribute(attribute.Index, attribute.Name,
                 attribute.Type, attribute.HasDeclaredType, attribute.Access, attribute.CanRead,
-                attribute.Value)).ToArray();
+                attribute.Value, attribute.RawAccessMode)).ToArray();
             var methods = obj.Methods.Select(method => new SavedMethod(method.Index, method.Name,
                 method.ParameterType, method.Access)).ToArray();
             return new SavedObject(obj.Obis, obj.ClassId, obj.ClassVersion, obj.ClassName,
                 attributes, methods, obj.ObjectListError, obj.IsCustom);
-        }).ToArray());
+        }).ToArray(), association);
+
+    public static ImmutableDictionary<LogicalName, SavedObjectAccess> CaptureAttributeAccess(
+        IEnumerable<MeterObjectViewModel> objects, byte associationVersion) =>
+        objects.Where(obj => !obj.IsCustom).ToImmutableDictionary(obj => obj.LogicalName, obj =>
+            new SavedObjectAccess(obj.ClassId, obj.Attributes.Select(attribute =>
+                    attribute.RawAccessMode is byte mode ? new AttributeAccess(attribute.Index, mode, [])
+                        : ParseLegacyAccess(attribute, associationVersion))
+                .OfType<AttributeAccess>().ToImmutableArray()));
+
+    private static AttributeAccess? ParseLegacyAccess(AttributeViewModel attribute, byte version)
+    {
+        // Older configurations stored the display text, including the numeric mode.
+        string text = attribute.Access.Split(';', 2)[0];
+        string marker = version == 1 ? " (код " : " (0x";
+        int markerIndex = text.LastIndexOf(marker, StringComparison.Ordinal);
+        if (markerIndex < 0 || !text.EndsWith(')')) return null;
+        var number = text.AsSpan()[(markerIndex + marker.Length)..^1];
+        if (!byte.TryParse(number, version == 1 ? NumberStyles.None : NumberStyles.AllowHexSpecifier,
+                CultureInfo.InvariantCulture, out byte mode)) return null;
+        var access = new AttributeAccess(attribute.Index, mode, []);
+        return text == DlmsDisplay.AttributeAccess(access, version) ? access : null;
+    }
 
     public static MeterObjectViewModel[] RestoreCatalog(SavedCatalog catalog, bool forceCustom = false)
     {
@@ -65,6 +91,7 @@ internal static class SavedConfiguration
                 var attribute = new AttributeViewModel(item.Index, name,
                     declaredType, item.Access ?? "Не указан", item.CanRead)
                 {
+                    RawAccessMode = item.RawAccessMode,
                     Type = displayedType ?? AttributeViewModel.UnspecifiedType,
                     WriteType = DlmsTypeText.Parse(displayedType),
                     Value = item.Value ?? "Не считано"
@@ -88,9 +115,17 @@ internal static class SavedConfiguration
     }
 }
 
-internal sealed record SavedCatalog(SavedObject[] Objects);
+internal sealed record SavedCatalog(SavedObject[] Objects, SavedCatalogAssociation? Association = null);
+internal sealed record SavedCatalogAssociation(byte Version, string LogicalName, ushort ClientAddress,
+    string Authentication)
+{
+    public static SavedCatalogAssociation FromOptions(MeterConnectionOptions options) =>
+        new(options.AssociationVersion, options.AssociationObis, options.ClientAddress,
+            options.HighGmac is null ? options.Authentication.ToString() : "HighGMAC");
+}
+internal sealed record SavedObjectAccess(ushort ClassId, ImmutableArray<AttributeAccess> Attributes);
 internal sealed record SavedObject(string Obis, ushort ClassId, byte ClassVersion, string? ClassName,
     SavedAttribute[] Attributes, SavedMethod[] Methods, string? ObjectListError = null, bool IsCustom = false);
 internal sealed record SavedAttribute(sbyte Index, string? Name, string? Type, bool HasDeclaredType,
-    string? Access, bool CanRead, string? Value);
+    string? Access, bool CanRead, string? Value, byte? RawAccessMode = null);
 internal sealed record SavedMethod(sbyte Index, string? Name, string? ParameterType, string? Access);

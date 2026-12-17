@@ -153,6 +153,7 @@ public sealed class MeterConnection : IAsyncDisposable
     private readonly DlmsClientSession session;
     private readonly ClientAuthentication authentication;
     private readonly MeterConnectionOptions options;
+    private readonly ImmutableDictionary<LogicalName, SavedObjectAccess>? savedAccess;
     private readonly SemaphoreSlim operationGate = new(1, 1);
     private readonly CancellationTokenSource keepAliveStop = new();
     private readonly object disposeSync = new();
@@ -162,18 +163,21 @@ public sealed class MeterConnection : IAsyncDisposable
     private readonly TimeSpan keepAliveInterval;
     private long lastActivityTimestamp;
     public ImportedAssociation? Association { get; private set; }
+    internal SavedCatalogAssociation CatalogAssociation => SavedCatalogAssociation.FromOptions(options);
     public bool IsActive => session.State == ClientSessionState.Associated;
     public int SkippedDuplicateEntries { get; private set; }
     internal ImmutableDictionary<LogicalName, string> ObjectListErrors { get; private set; } =
         ImmutableDictionary<LogicalName, string>.Empty;
     public event Action<MeterConnection, Exception>? KeepAliveFailed;
 
-    private MeterConnection(DlmsClientSession session, ClientAuthentication authentication,
-        LogicalName associationName, TimeSpan keepAliveInterval, MeterConnectionOptions options)
+    internal MeterConnection(DlmsClientSession session, ClientAuthentication authentication,
+        LogicalName associationName, TimeSpan keepAliveInterval, MeterConnectionOptions options,
+        ImmutableDictionary<LogicalName, SavedObjectAccess>? savedAccess = null)
     {
         this.session = session;
         this.authentication = authentication;
         this.options = options;
+        this.savedAccess = savedAccess;
         this.associationName = associationName;
         this.keepAliveInterval = keepAliveInterval;
         lastActivityTimestamp = Stopwatch.GetTimestamp();
@@ -183,9 +187,13 @@ public sealed class MeterConnection : IAsyncDisposable
     internal static bool IsHdlcLinkRejected(IOException error) =>
         error.Message.Contains("HDLC link establishment (DM)", StringComparison.Ordinal);
 
-    public static async Task<MeterConnection> OpenAsync(MeterConnectionOptions options,
+    public static Task<MeterConnection> OpenAsync(MeterConnectionOptions options,
         DiagnosticTrace? trace = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) => OpenAsync(options, trace, null, cancellationToken);
+
+    internal static async Task<MeterConnection> OpenAsync(MeterConnectionOptions options,
+        DiagnosticTrace? trace, ImmutableDictionary<LogicalName, SavedObjectAccess>? savedAccess,
+        CancellationToken cancellationToken)
     {
         if (options.ClientAddress == 0 || options.ServerAddress == 0)
             throw new ArgumentException("Адреса клиента и сервера должны быть больше нуля.");
@@ -285,7 +293,8 @@ public sealed class MeterConnection : IAsyncDisposable
         {
             await session.AssociateAsync(cancellationToken);
             return new MeterConnection(session, options.HighGmac is null ? options.Authentication : ClientAuthentication.High,
-                associationName, options.KeepAliveEnabled ? TimeSpan.FromSeconds(options.KeepAliveIntervalSeconds) : TimeSpan.Zero, options);
+                associationName, options.KeepAliveEnabled ? TimeSpan.FromSeconds(options.KeepAliveIntervalSeconds) : TimeSpan.Zero,
+                options, savedAccess);
         }
         catch
         {
@@ -356,11 +365,11 @@ public sealed class MeterConnection : IAsyncDisposable
             return "SET не согласован со счётчиком. Включите Set в параметрах и подключитесь повторно.";
         if (index == CosemObject.LogicalNameAttributeIndex)
             return "logical_name доступен только для чтения.";
-        if (Association is null) return "Считайте дерево текущего соединения, чтобы проверить права записи.";
-        if (!Association.Catalog.Objects.Any(obj => obj.LogicalName == obis && obj.Descriptor.Key.ClassId == classId) ||
-            !Association.Access.Rights.TryGetValue(obis, out var rights))
-            return "Объект отсутствует в дереве текущего соединения.";
-        var access = rights.Attributes.FirstOrDefault(item => item.Index == index);
+        if (Association is null && (savedAccess is null || savedAccess.IsEmpty))
+            return "Считайте дерево текущего соединения, чтобы проверить права записи.";
+        if (FindCatalogClass(obis) != classId)
+            return "Объект отсутствует в каталоге для текущего соединения.";
+        var access = FindAttributeAccess(obis, index);
         return (options.HighGmac is not null && options.AssociationVersion == 3
             ? AllowsProtectedV3(access?.RawMode, AccessModeV3.Write)
             : AllowsWrite(access, options.AssociationVersion, authentication)) ? "" :
@@ -369,8 +378,15 @@ public sealed class MeterConnection : IAsyncDisposable
 
     public bool CanRead(LogicalName obis, sbyte index) =>
         IsActive && (session.NegotiatedParameters!.Conformance & DlmsConformance.Get) != 0 &&
-        Association?.Access.Rights.TryGetValue(obis, out var rights) == true &&
-        CanRead(rights.Attributes.FirstOrDefault(item => item.Index == index));
+        CanRead(FindAttributeAccess(obis, index));
+
+    private ushort? FindCatalogClass(LogicalName obis) => Association is { } imported
+        ? imported.Catalog.Find(obis)?.Descriptor.Key.ClassId
+        : savedAccess?.GetValueOrDefault(obis)?.ClassId;
+
+    private AttributeAccess? FindAttributeAccess(LogicalName obis, sbyte index) => Association is { } imported
+        ? imported.Access.Rights.GetValueOrDefault(obis)?.Attributes.FirstOrDefault(item => item.Index == index)
+        : savedAccess?.GetValueOrDefault(obis)?.Attributes.FirstOrDefault(item => item.Index == index);
 
     public async Task WriteAsync(ushort classId, LogicalName obis, sbyte index, DlmsValue value,
         CancellationToken cancellationToken = default)
@@ -538,8 +554,7 @@ public sealed class MeterConnection : IAsyncDisposable
                         ? associationName : LogicalName.Parse(options.KeepAliveObis);
                     var keepAliveClass = keepAliveName == associationName
                         ? CosemClassIds.AssociationLn
-                        : Association?.Catalog.Objects.FirstOrDefault(obj => obj.LogicalName == keepAliveName)
-                            ?.Descriptor.Key.ClassId
+                        : FindCatalogClass(keepAliveName)
                           ?? throw new InvalidOperationException($"OBIS KeepAlive {keepAliveName} отсутствует в дереве объектов; невозможно определить класс.");
                     await session.GetAsync(keepAliveClass, keepAliveName,
                         CosemObject.LogicalNameAttributeIndex, cancellationToken: cancellationToken)

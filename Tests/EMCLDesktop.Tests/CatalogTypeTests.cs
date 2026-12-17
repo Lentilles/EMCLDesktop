@@ -440,9 +440,8 @@ public class CatalogTypeTests
         var options = new MeterConnectionOptions("test", 1, "Wrapper", 16, 1, null, false, 1,
             "0.0.40.0.0.255", ClientAuthentication.None, "", "UTF-8", 1, 1, 3600, 1024,
             LnAssociationOptions.SupportedConformance, ignoreDuplicates, new ProtocolLimits());
-        return (MeterConnection)Activator.CreateInstance(typeof(MeterConnection),
-            BindingFlags.Instance | BindingFlags.NonPublic, null,
-            [session, ClientAuthentication.None, LogicalName.Parse(options.AssociationObis), TimeSpan.FromHours(1), options], null)!;
+        return new MeterConnection(session, ClientAuthentication.None, LogicalName.Parse(options.AssociationObis),
+            TimeSpan.FromHours(1), options);
     }
 
     private static async Task LoadCatalogAsync(MainViewModel vm, string catalog)

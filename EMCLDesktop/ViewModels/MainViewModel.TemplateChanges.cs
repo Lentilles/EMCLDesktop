@@ -87,7 +87,7 @@ public partial class MainViewModel
         Settings = TemplateSettingNames.Select(name => GetType().GetProperty(name)!.GetValue(this)).ToArray(),
         Conformance = ConformanceOptions.Select(option => option.IsSelected).ToArray(),
         Retry = HdlcRetryEditor.Capture(),
-        Catalog = SavedConfiguration.CaptureCatalog(Objects.Where(obj => !obj.IsCustom))
+        Catalog = SavedConfiguration.CaptureCatalog(Objects.Where(obj => !obj.IsCustom), catalogAssociation)
     });
 
     internal void ResetTemplateChanges()

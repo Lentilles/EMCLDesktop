@@ -637,8 +637,8 @@ public class CancellationTests
         var options = new MeterConnectionOptions("test", 1, "Wrapper", 16, 1, null, false, 1,
             "0.0.40.0.0.255", ClientAuthentication.None, "", "UTF-8", 1, 30, 3600, 1024,
             LnAssociationOptions.SupportedConformance, false, new ProtocolLimits());
-        var meter = (MeterConnection)Activator.CreateInstance(typeof(MeterConnection), BindingFlags.Instance | BindingFlags.NonPublic,
-            null, [session, ClientAuthentication.None, LogicalName.Parse(options.AssociationObis), TimeSpan.FromHours(1), options], null)!;
+        var meter = new MeterConnection(session, ClientAuthentication.None, LogicalName.Parse(options.AssociationObis),
+            TimeSpan.FromHours(1), options);
         var imported = new EmclBuilder().CreateImporter().Import(DlmsValue.Array(DlmsValue.Structure(
             DlmsValue.Number(DlmsType.UInt16, 7), DlmsValue.Number(DlmsType.UInt8, 1),
             DlmsValue.Octets([1, 0, 99, 1, 0, 255]), DlmsValue.Structure(DlmsValue.Array(

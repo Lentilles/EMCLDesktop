@@ -1,6 +1,11 @@
 using System.Buffers;
+using System.Buffers.Binary;
 using System.Collections.Immutable;
+using System.Net;
+using System.Net.Sockets;
 using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading.Channels;
 using EMCL.Client.Association;
 using EMCL.Client.Sessions;
@@ -10,6 +15,7 @@ using EMCL.Core.Codecs;
 using EMCL.Core.Objects;
 using EMCL.Core.Operations;
 using EMCL.Core.Values;
+using EMCL.Framing.Wrapper;
 using EMCL.Protocol.Acse;
 using EMCL.Protocol.Apdu;
 using EMCL.Protocol.Axdr;
@@ -67,7 +73,7 @@ public class AttributeWriteTests
     [InlineData("ok", true)]
     [InlineData("no-set", false)]
     [InlineData("no-tree", false)]
-    public async Task IsWriteEnabled_NegotiatedSetAndLiveCatalog_RequiresBoth(string outcome, bool expected)
+    public async Task IsWriteEnabled_RequiresNegotiatedSetAndCatalogAccess(string outcome, bool expected)
     {
         // Arrange
         const string obis = "1.0.0.2.0.255";
@@ -78,6 +84,133 @@ public class AttributeWriteTests
 
         // Assert
         Assert.Equal(expected, attribute.IsWriteEnabled);
+    }
+
+    [Theory]
+    [InlineData("1", false, false)]
+    [InlineData("1", true, false)]
+    [InlineData("3", true, false)]
+    [InlineData("1", false, true)]
+    public async Task SavedCatalog_UsesCachedWriteAccessUntilTreeIsRead(string version, bool legacy,
+        bool changeAssociation)
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var cancellationToken = deadline.Token;
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var obis = LogicalName.Parse("1.0.0.2.0.255");
+        int treeReads = 0;
+        int writes = 0;
+        int readBacks = 0;
+        var server = ServeMeterAsync();
+
+        await using var source = new MainViewModel
+        {
+            Host = "127.0.0.1", TcpPort = ((IPEndPoint)listener.LocalEndpoint).Port.ToString(),
+            Framing = "Wrapper", AssociationVersion = version, Authentication = "None", KeepAliveEnabled = false
+        };
+        await source.ConnectAsync().WaitAsync(cancellationToken);
+        Assert.True(source.IsConnected, source.Status);
+        await source.ReadTreeCommand.ExecuteAsync(null).WaitAsync(cancellationToken);
+        using var saved = new MemoryStream();
+        await source.SaveConfigurationAsync(saved);
+        await source.DisconnectForUpdateAsync().WaitAsync(cancellationToken);
+
+        var profile = JsonNode.Parse(saved.ToArray())!;
+        var catalog = profile["catalog"]!;
+        var attributes = catalog["objects"]![0]!["attributes"]!.AsArray();
+        var savedAttribute = attributes.Single(attribute => attribute!["index"]!.GetValue<int>() == 2)!;
+        Assert.Equal(3, savedAttribute["rawAccessMode"]!.GetValue<int>());
+        if (legacy)
+        {
+            catalog.AsObject().Remove("association");
+            savedAttribute.AsObject().Remove("rawAccessMode");
+        }
+
+        await using var restored = new MainViewModel();
+        using var configuration = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(profile));
+        Assert.True(await restored.LoadConfigurationAsync(configuration), restored.Status);
+        restored.SelectedObject = Assert.Single(restored.Objects);
+        var attribute = restored.SelectedObject.Attributes.Single(item => item.Index == 2);
+        Assert.False(attribute.IsWriteEnabled);
+        if (changeAssociation) restored.AssociationObis = "0.0.40.0.1.255";
+        await restored.ConnectAsync().WaitAsync(cancellationToken);
+        Assert.True(restored.IsConnected, restored.Status);
+        Assert.Equal(!changeAssociation, attribute.IsWriteEnabled);
+
+        bool staged = restored.StageAttribute(restored.SelectedObject, attribute, DlmsValue.Number(DlmsType.UInt16, 77));
+        Assert.Equal(!changeAssociation, staged);
+        Assert.Equal(staged, restored.WritePendingCommand.CanExecute(null));
+        await restored.WritePendingCommand.ExecuteAsync(null).WaitAsync(cancellationToken);
+        Assert.False(restored.HasStatusError, restored.Status);
+        if (staged) Assert.Equal(78UL, attribute.LastReadValue!.AsUInt64());
+        Assert.Equal(1, treeReads);
+
+        await restored.ReadTreeCommand.ExecuteAsync(null).WaitAsync(cancellationToken);
+        restored.SelectedObject = Assert.Single(restored.Objects);
+        Assert.False(restored.SelectedObject.Attributes.Single(item => item.Index == 2).IsWriteEnabled);
+        await restored.DisconnectForUpdateAsync().WaitAsync(cancellationToken);
+        await server.WaitAsync(cancellationToken);
+        Assert.Equal(2, treeReads);
+        Assert.Equal(changeAssociation ? 0 : 1, writes);
+        Assert.Equal(changeAssociation ? 0 : 1, readBacks);
+
+        async Task ServeMeterAsync()
+        {
+            var apduCodec = new ApduCodec();
+            var wrapperCodec = new WrapperCodec();
+            for (int session = 0; session < 2; session++)
+            {
+                using var peer = await listener.AcceptTcpClientAsync(cancellationToken);
+                var stream = peer.GetStream();
+                var header = new byte[WrapperHeader.Length];
+                while (true)
+                {
+                    await stream.ReadExactlyAsync(header, cancellationToken);
+                    var payload = new byte[BinaryPrimitives.ReadUInt16BigEndian(header.AsSpan(WrapperHeader.PayloadLengthOffset))];
+                    await stream.ReadExactlyAsync(payload, cancellationToken);
+                    var request = apduCodec.Decode(new ReadOnlySequence<byte>(payload)).Value;
+                    DlmsApdu response;
+                    switch (request)
+                    {
+                        case AcseApdu { Kind: AcseKind.Aarq }:
+                            response = AcseApdu.Aare(apduCodec.EncodeBytes(new InitiateResponse(null,
+                                DlmsNegotiation.Version6, (uint)(DlmsConformance.Get | DlmsConformance.Set), 1024)));
+                            break;
+                        case AcseApdu { Kind: AcseKind.Rlrq }:
+                            response = AcseApdu.Release(response: true);
+                            break;
+                        case LnRequest { Operation: { Kind: CosemOperationKind.Read, ClassId: 15, Index: 2 } } get:
+                            treeReads++;
+                            var access = DlmsValue.Structure(DlmsValue.Number(DlmsType.Int8, 2),
+                                DlmsValue.Number(DlmsType.Enum, session == 0 ? 3 : 1),
+                                DlmsValue.Array(DlmsValue.Number(DlmsType.Int8, 1)));
+                            var entry = DlmsValue.Structure(DlmsValue.Number(DlmsType.UInt16, 1),
+                                DlmsValue.Number(DlmsType.UInt8, 0), DlmsValue.Octets(obis.ToBytes()),
+                                DlmsValue.Structure(DlmsValue.Array(access), DlmsValue.Array()));
+                            response = new LnResponse(CosemOperationKind.Read, get.InvokeIdAndPriority,
+                                OperationResult.Ok(DlmsValue.Array(entry)));
+                            break;
+                        case LnRequest { Operation: { Kind: CosemOperationKind.Write, ClassId: 1, Index: 2 } } set:
+                            Assert.Equal(obis, set.Operation.LogicalName);
+                            Assert.Equal(77UL, set.Operation.Value!.AsUInt64());
+                            writes++;
+                            response = new LnResponse(CosemOperationKind.Write, set.InvokeIdAndPriority, OperationResult.Ok());
+                            break;
+                        case LnRequest { Operation: { Kind: CosemOperationKind.Read, ClassId: 1, Index: 2 } } get:
+                            Assert.Equal(obis, get.Operation.LogicalName);
+                            readBacks++;
+                            response = new LnResponse(CosemOperationKind.Read, get.InvokeIdAndPriority,
+                                OperationResult.Ok(DlmsValue.Number(DlmsType.UInt16, 78)));
+                            break;
+                        default: throw new InvalidOperationException($"Unexpected request: {request}");
+                    }
+                    var frame = new WrapperFrame(1, 48, apduCodec.EncodeBytes(response).ToImmutableArray());
+                    await stream.WriteAsync(wrapperCodec.EncodeBytes(frame), cancellationToken);
+                    if (request is AcseApdu { Kind: AcseKind.Rlrq }) break;
+                }
+            }
+        }
     }
 
     [Theory]
@@ -519,8 +652,8 @@ public class AttributeWriteTests
         var options = new MeterConnectionOptions("test", 1, "Wrapper", 16, 1, null, false, 1,
             "0.0.40.0.0.255", ClientAuthentication.None, "", "UTF-8", 1, 1, 3600, 1024,
             LnAssociationOptions.SupportedConformance, false, transferLimits);
-        var meter = (MeterConnection)Activator.CreateInstance(typeof(MeterConnection), BindingFlags.Instance | BindingFlags.NonPublic,
-            null, [session, ClientAuthentication.None, LogicalName.Parse(options.AssociationObis), TimeSpan.FromHours(1), options], null)!;
+        var meter = new MeterConnection(session, ClientAuthentication.None, LogicalName.Parse(options.AssociationObis),
+            TimeSpan.FromHours(1), options);
         if (outcome != "no-tree")
         {
             DlmsValue Access(int index) => DlmsValue.Structure(DlmsValue.Number(DlmsType.Int8, index),
