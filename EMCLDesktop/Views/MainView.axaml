@@ -672,10 +672,15 @@
                         <Border x:Name="GeneralSettingsSection" Background="{StaticResource Background-1}"
                                 BorderBrush="{StaticResource Border-Subtle}" BorderThickness="{StaticResource BorderWidth-Bottom}"
                                 Padding="{StaticResource Padding-20}">
-                            <StackPanel Spacing="{StaticResource Space-3}">
+                            <StackPanel Spacing="{StaticResource Space-8}" HorizontalAlignment="Left" MaxWidth="500">
                                 <TextBlock Text="Общие" Classes="section-title" />
-                                <TextBlock Text="Настройки приложения появятся здесь." Classes="muted"
-                                           FontSize="{StaticResource FontSize-Label}" TextWrapping="Wrap" />
+                                <TextBlock Text="Кодировка текста по умолчанию" />
+                                <ComboBox ItemsSource="{Binding ApplicationSettings.TextEncodings}"
+                                          SelectedItem="{Binding ApplicationSettings.TextEncoding, Mode=TwoWay}"
+                                          HorizontalAlignment="Stretch" AutomationProperties.Name="Кодировка текста по умолчанию" />
+                                <TextBlock Text="Другие доступные кодировки можно выбрать при просмотре значения."
+                                           Classes="muted" FontSize="{StaticResource FontSize-Label}" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding ApplicationSettings.Error}" Foreground="{StaticResource Error-Validation}" TextWrapping="Wrap" />
                             </StackPanel>
                         </Border>
                         <Border x:Name="PacketInspectorSettingsSection" Background="{StaticResource Background-1}"

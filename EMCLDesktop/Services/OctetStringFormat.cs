@@ -17,12 +17,14 @@ public sealed class OctetStringFormat
     }
 
     public string Label { get; }
-    public bool CanParse => this != DlmsDateTime && this != DlmsDate && this != LocalDate;
+    public bool CanParse => this != AutoDate && this != DlmsDateTime && this != DlmsDate && this != LocalDate && this != DlmsTime;
     public static OctetStringFormat Hex { get; } = new("HEX");
+    public static OctetStringFormat AutoDate { get; } = new("Авто");
+    public static OctetStringFormat DlmsTime { get; } = new("DLMS time");
     public static OctetStringFormat DlmsDateTime { get; } = new("DLMS date-time");
-    public static OctetStringFormat DlmsDate { get; } = new("YYYY-MM-DD");
+    public static OctetStringFormat DlmsDate { get; } = new("DLMS date");
     public static OctetStringFormat LocalDate { get; } = new("DD.MM.YYYY");
-    public static IReadOnlyList<OctetStringFormat> DateReadOptions { get; } = [Hex, DlmsDate, LocalDate];
+    public static IReadOnlyList<OctetStringFormat> DateReadOptions { get; } = [Hex, AutoDate, DlmsDate, DlmsTime, DlmsDateTime];
     public static IReadOnlyList<OctetStringFormat> Options { get; } =
     [
         Hex,
@@ -32,7 +34,7 @@ public sealed class OctetStringFormat
         new("ASCII", Encoding.GetEncoding("us-ascii", EncoderFallback.ExceptionFallback,
             DecoderFallback.ExceptionFallback))
     ];
-    public static IReadOnlyList<OctetStringFormat> ReadOptions { get; } = [.. Options, DlmsDateTime];
+    public static IReadOnlyList<OctetStringFormat> ReadOptions { get; } = [.. Options, AutoDate, DlmsDate, DlmsTime, DlmsDateTime];
 
     public byte[] Parse(string text)
     {
@@ -52,6 +54,8 @@ public sealed class OctetStringFormat
 
     public string? Format(ReadOnlySpan<byte> bytes)
     {
+        if (this == AutoDate) return DetectDate(bytes) ?? Convert.ToHexString(bytes);
+        if (this == DlmsTime) return FormatTime(bytes);
         if (this == DlmsDateTime) return FormatDateTime(bytes);
         if (this == DlmsDate || this == LocalDate) return FormatDate(bytes, this == LocalDate);
         if (encoding is null) return Convert.ToHexString(bytes);
@@ -65,6 +69,43 @@ public sealed class OctetStringFormat
         {
             return null;
         }
+    }
+
+    // Reading is deliberately permissive; editing still uses the strict encoding above.
+    internal string? FormatTextForDisplay(ReadOnlySpan<byte> bytes)
+    {
+        if (encoding is null) return null;
+        var decoder = (Encoding)encoding.Clone();
+        decoder.DecoderFallback = new DecoderReplacementFallback("\uFFFD");
+        string decoded = decoder.GetString(bytes);
+        var result = new StringBuilder(decoded.Length);
+        foreach (char character in decoded)
+        {
+            if (char.IsControl(character) && character is not ('\r' or '\n' or '\t'))
+                result.Append($"\\x{(int)character:X2}");
+            else
+                result.Append(character);
+        }
+        return result.ToString();
+    }
+
+    public static string? DetectDate(ReadOnlySpan<byte> bytes) => bytes.Length switch
+    {
+        DlmsValueSizes.DateTime => FormatDateTime(bytes),
+        DlmsValueSizes.Date => FormatDate(bytes, false),
+        4 => FormatTime(bytes),
+        _ => null
+    };
+
+    private static string? FormatTime(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.Length != 4) return null;
+        byte hour = bytes[0], minute = bytes[1], second = bytes[2], hundredths = bytes[3];
+        if (hour is > 23 and < DateFields.Unspecified || minute is > 59 and < DateFields.Unspecified ||
+            second is > 59 and < DateFields.Unspecified || hundredths is > 99 and < DateFields.Unspecified)
+            return null;
+        string fraction = hundredths == DateFields.Unspecified ? "" : $".{DateTimeField(hundredths)}";
+        return $"{DateTimeField(hour)}:{DateTimeField(minute)}:{DateTimeField(second)}{fraction}";
     }
 
     private static string? FormatDate(ReadOnlySpan<byte> bytes, bool local)

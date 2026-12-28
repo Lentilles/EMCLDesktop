@@ -47,11 +47,9 @@ public sealed record InspectorFieldPreviewRow(string Text, int Depth, bool IsFor
         if (value.Type == DlmsType.OctetString)
         {
             rows.Add(new($"{field.Name} · OctetString ({value.Bytes.Length} байт)", depth));
-            foreach (var format in OctetStringFormat.ReadOptions)
+            foreach (var format in OctetStringFormat.ReadOptions.Where(format => format != OctetStringFormat.AutoDate))
                 if (DlmsDisplay.OctetPreview(value, format) is { } text)
                     rows.Add(new($"{format.Label}: {text}", depth + 1, IsFormat: true));
-            if (DlmsDisplay.OctetPreview(value, OctetStringFormat.DlmsDate) is { } date)
-                rows.Add(new($"DLMS date: {date}", depth + 1, IsFormat: true));
             return;
         }
 

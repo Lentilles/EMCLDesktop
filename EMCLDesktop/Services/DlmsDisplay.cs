@@ -93,10 +93,11 @@ internal static class DlmsDisplay
     internal static string NumericDecimal(DlmsValue value) =>
         Convert.ToString(value.Value, CultureInfo.InvariantCulture) ?? "";
 
-    internal static string? OctetPreview(DlmsValue octets, OctetStringFormat format)
+    internal static string? OctetPreview(DlmsValue octets, OctetStringFormat format, bool permissiveText = false)
     {
         if (format == OctetStringFormat.Hex) return Value(octets);
-        if (format.Format(octets.Bytes.AsSpan()) is not { } text) return null;
+        string? text = permissiveText ? format.FormatTextForDisplay(octets.Bytes.AsSpan()) : format.Format(octets.Bytes.AsSpan());
+        if (text is null) return null;
 
         const int previewLength = 256;
         if (text.Length <= previewLength) return text;
@@ -105,7 +106,9 @@ internal static class DlmsDisplay
     }
 
     internal static string UnavailableOctetPreview(OctetStringFormat format) =>
-        format == OctetStringFormat.DlmsDateTime
+        format == OctetStringFormat.DlmsTime
+            ? "Данные не соответствуют формату DLMS time"
+            : format == OctetStringFormat.DlmsDateTime
             ? "Данные не соответствуют формату DLMS date-time"
             : format == OctetStringFormat.DlmsDate || format == OctetStringFormat.LocalDate
             ? "Данные не соответствуют формату DLMS date"

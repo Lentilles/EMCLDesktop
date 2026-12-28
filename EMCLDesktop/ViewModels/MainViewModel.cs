@@ -46,6 +46,8 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
     private int profileReadVersion;
     private int disposed;
 
+    public ApplicationSettings ApplicationSettings => ApplicationSettings.Default;
+
     public IReadOnlyList<string> Transports { get; } = ["TCP", "Serial"];
     public ObservableCollection<string> SerialPortNames { get; } = [];
     public IReadOnlyList<int> SerialDataBitsOptions { get; } = [5, 6, 7, 8];

@@ -7,33 +7,23 @@
     <UserControl.Resources>
         <DataTemplate x:Key="ScalarPreview" x:DataType="vm:DlmsValuePreviewViewModel">
             <StackPanel Spacing="{StaticResource Space-6}">
-                <Border IsVisible="{Binding HasReadOctets}" BorderBrush="{StaticResource Border-Default}" BorderThickness="{StaticResource BorderWidth-Thin}"
-                        CornerRadius="{StaticResource Radius-5}" ClipToBounds="True">
-                    <StackPanel>
-                        <Border Background="{StaticResource Selection}" Padding="{StaticResource Padding-8-5}">
-                            <Grid ColumnDefinitions="105,*" ColumnSpacing="{StaticResource Space-8}">
-                                <TextBlock Text="Формат" Classes="field-label" />
-                                <TextBlock Grid.Column="1" Text="Значение" Classes="field-label" />
-                            </Grid>
-                        </Border>
-                        <ItemsControl ItemsSource="{Binding ReadOctetPreviews}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:OctetStringPreview">
-                                    <Border Background="{StaticResource Background-2}" BorderBrush="{StaticResource Border-Default}" BorderThickness="{StaticResource BorderWidth-Top}" Padding="{StaticResource Padding-8-5}">
-                                        <Grid ColumnDefinitions="105,*" ColumnSpacing="{StaticResource Space-8}">
-                                            <TextBlock Text="{Binding Format.Label}" TextWrapping="Wrap" FontSize="{StaticResource FontSize-Label}" />
-                                            <SelectableTextBlock Grid.Column="1" Text="{Binding Text}"
-                                                                 TextWrapping="Wrap" FontSize="{StaticResource FontSize-Label}" />
-                                        </Grid>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-                </Border>
+                <StackPanel IsVisible="{Binding HasReadOctets}" Spacing="{StaticResource Space-6}">
+                    <Border Background="{StaticResource Background-2}" BorderBrush="{StaticResource Border-Default}"
+                            BorderThickness="{StaticResource BorderWidth-Thin}" Padding="{StaticResource Padding-8-5}">
+                        <Grid ColumnDefinitions="105,*" ColumnSpacing="{StaticResource Space-8}">
+                            <TextBlock Text="HEX" FontWeight="SemiBold" />
+                            <SelectableTextBlock Grid.Column="1" Text="{Binding HexDisplayedValue}" TextWrapping="Wrap" />
+                        </Grid>
+                    </Border>
+                    <views:OctetStringField Text="{Binding TextDisplayedValue, Mode=OneWay}"
+                                            Format="{Binding TextReadFormat, Mode=TwoWay}" Previews="{Binding TextPreviews}" />
+                    <views:OctetStringField IsVisible="{Binding HasParsedDate}" Text="{Binding DateDisplayedValue, Mode=OneWay}"
+                                            Format="{Binding DateReadFormat, Mode=TwoWay}" AutoLabel="{Binding AutoFormatLabel}"
+                                            Previews="{Binding DatePreviews}" />
+                </StackPanel>
                 <Panel IsVisible="{Binding !HasReadOctets}">
                     <views:OctetStringField IsVisible="{Binding HasReadFormats}" Text="{Binding DisplayedValue, Mode=OneWay}"
-                                            Format="{Binding ReadOctetFormat, Mode=TwoWay}" Previews="{Binding ReadOctetPreviews}" />
+                                            Format="{Binding ReadOctetFormat, Mode=TwoWay}" AutoLabel="{Binding AutoFormatLabel}" Previews="{Binding ReadOctetPreviews}" />
                 </Panel>
                 <SelectableTextBlock IsVisible="{Binding !HasReadFormats}" Text="{Binding DisplayedValue}" TextWrapping="Wrap" />
                 <SelectableTextBlock IsVisible="{Binding HasReadNumber}" Text="{Binding NumericHexValue}"

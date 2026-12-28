@@ -11,7 +11,7 @@
                  AutomationProperties.Name="Значение в выбранном формате"
                  ScrollViewer.VerticalScrollBarVisibility="Auto">
             <TextBox.InnerLeftContent>
-                <TextBlock Text="{Binding Format.Label, ElementName=Field}" FontWeight="SemiBold"
+                <TextBlock Text="{Binding FormatLabel, ElementName=Field}" FontWeight="SemiBold"
                            Margin="{StaticResource Margin-10-8}" VerticalAlignment="Top" />
             </TextBox.InnerLeftContent>
             <TextBox.InnerRightContent>
@@ -29,13 +29,10 @@
                     <ItemsControl ItemsSource="{Binding Previews, ElementName=Field}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:OctetStringPreview">
-                                <Button Click="ChooseFormatClick" HorizontalAlignment="Stretch"
+                                <Button Click="ChooseFormatClick" IsVisible="{Binding IsAvailable}" HorizontalAlignment="Stretch"
                                         HorizontalContentAlignment="Stretch" Padding="{StaticResource Padding-10-8}"
                                         Background="Transparent" BorderThickness="{StaticResource BorderWidth-None}">
-                                    <Grid ColumnDefinitions="110,*" ColumnSpacing="{StaticResource Space-8}">
-                                        <TextBlock Text="{Binding Format.Label}" FontWeight="SemiBold" />
-                                        <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap" />
-                                    </Grid>
+                                    <TextBlock Text="{Binding Label}" FontWeight="SemiBold" />
                                 </Button>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>

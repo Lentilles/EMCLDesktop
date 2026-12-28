@@ -146,6 +146,93 @@ public class AttributeViewModelTests
         Assert.Equal(OctetStringFormat.Hex, octets.ReadOctetFormat);
     }
 
+    [Theory]
+    [InlineData("07EA0B0901", "2026-11-09 · пн")]
+    [InlineData("0A1E0000", "10:30:00.00")]
+    [InlineData("07E80B02060A1E0000800000", "2024-11-02 10:30:00.00")]
+    public void ReadOctets_DetectsDateFormats(string hex, string expected)
+    {
+        var attribute = new AttributeViewModel(2, "value", null, "", true) { Value = hex };
+        attribute.RememberReadValue(DlmsValue.Octets(Convert.FromHexString(hex)));
+
+        Assert.Equal(OctetStringFormat.AutoDate, attribute.ReadOctetFormat);
+        Assert.Contains(expected, attribute.DisplayedValue);
+        attribute.ReadOctetFormat = OctetStringFormat.Hex;
+        Assert.Equal(hex, attribute.DisplayedValue);
+    }
+
+    [Fact]
+    public void ReadOctets_InvalidDateFallsBackToHex()
+    {
+        const string hex = "07E7021D03";
+        var attribute = new AttributeViewModel(2, "value", null, "", true) { Value = hex };
+        attribute.RememberReadValue(DlmsValue.Octets(Convert.FromHexString(hex)));
+        Assert.Equal(OctetStringFormat.Hex, attribute.ReadOctetFormat);
+        attribute.ReadOctetFormat = OctetStringFormat.AutoDate;
+        Assert.Equal(hex, attribute.DisplayedValue);
+    }
+
+    [Fact]
+    public void ReadOctetPreviews_HidesUnavailableFormatsAndRefreshesAfterRead()
+    {
+        var attribute = new AttributeViewModel(2, "value", null, "", true) { Value = "07EA0B0901" };
+        attribute.RememberReadValue(DlmsValue.Octets(Convert.FromHexString(attribute.Value)));
+        var previews = attribute.ReadOctetPreviews;
+        Assert.True(previews.Single(p => p.Format == OctetStringFormat.DlmsDate).IsAvailable);
+        Assert.False(previews.Single(p => p.Format == OctetStringFormat.DlmsTime).IsAvailable);
+        Assert.False(previews.Single(p => p.Format == OctetStringFormat.DlmsDateTime).IsAvailable);
+
+        attribute.RememberReadValue(DlmsValue.Octets(Convert.FromHexString("0A1E0000")));
+        Assert.False(previews.Single(p => p.Format == OctetStringFormat.DlmsDate).IsAvailable);
+        Assert.True(previews.Single(p => p.Format == OctetStringFormat.DlmsTime).IsAvailable);
+        Assert.True(previews.Single(p => p.Format == OctetStringFormat.Hex).IsAvailable);
+        Assert.True(previews.Single(p => p.Format == OctetStringFormat.AutoDate).IsAvailable);
+    }
+
+    [Fact]
+    public void ReadOctets_ListsTextFormatsAndShowsDateOnlyWhenRecognized()
+    {
+        var attribute = new AttributeViewModel(2, "value", null, "", true) { Value = "07EA0B0901" };
+        attribute.RememberReadValue(DlmsValue.Octets(Convert.FromHexString(attribute.Value)));
+        Assert.True(attribute.HasParsedDate);
+        Assert.Equal("2026-11-09 · пн", attribute.DateDisplayedValue);
+        Assert.Equal("07EA0B0901", attribute.HexDisplayedValue);
+        Assert.True(attribute.TextPreviews.Single(p => p.Format == Ascii).IsAvailable);
+        Assert.Equal(ApplicationSettings.Default.TextEncoding, attribute.TextReadFormat?.Label);
+        Assert.All(attribute.TextPreviews, p => Assert.DoesNotContain(p.Format, attribute.DatePreviews.Select(d => d.Format)));
+        Assert.True(attribute.DatePreviews.Single(p => p.Format == OctetStringFormat.DlmsDate).IsAvailable);
+
+        attribute.RememberReadValue(DlmsValue.Octets([0x41]));
+        Assert.False(attribute.HasParsedDate);
+        Assert.True(attribute.TextPreviews.Single(p => p.Format == Ascii).IsAvailable);
+    }
+
+    [Fact]
+    public void ReadOctets_TextFormatSelectorUpdatesValueIndependently()
+    {
+        var attribute = new AttributeViewModel(2, "value", null, "", true) { Value = "CFF0E8E2E5F2" };
+        attribute.RememberReadValue(DlmsValue.Octets(Convert.FromHexString(attribute.Value)));
+        Assert.Equal(new[] { "ASCII", "UTF-8", "Windows-1251" }, attribute.TextPreviews.Select(p => p.Label));
+        Assert.Equal(ApplicationSettings.Default.TextEncoding, attribute.TextReadFormat?.Label);
+        Assert.True(attribute.TextPreviews.Single(p => p.Format == Utf8).IsAvailable);
+        attribute.TextReadFormat = Windows1251;
+        Assert.Equal("Привет", attribute.TextDisplayedValue);
+        Assert.Equal("CFF0E8E2E5F2", attribute.HexDisplayedValue);
+    }
+
+    [Fact]
+    public void TextDisplay_ShowsReplacementAndEscapedControlsForInvalidBytes()
+    {
+        var attribute = new AttributeViewModel(2, "value", null, "", true) { Value = "07E9051C03" };
+        attribute.RememberReadValue(DlmsValue.Octets(Convert.FromHexString(attribute.Value)));
+        attribute.TextReadFormat = Utf8;
+
+        Assert.Equal(@"\x07�\x05\x1C\x03", attribute.TextDisplayedValue);
+        Assert.All(attribute.TextPreviews, preview => Assert.True(preview.IsAvailable));
+        Assert.True(attribute.HasParsedDate);
+        Assert.Throws<FormatException>(() => Utf8.Parse("\u0007"));
+    }
+
     [Fact]
     public void ReadOctetFormat_UnrepresentableText_DisplaysHexFallback()
     {
@@ -360,13 +447,14 @@ public class AttributeViewModelTests
         // Assert
         Assert.True(calendar.HasReadFormats, "Date did not default to a readable calendar date");
         Assert.False(calendar.HasReadOctets, "Date did not default to a readable calendar date");
-        Assert.Equal(OctetStringFormat.DlmsDate, calendar.ReadOctetFormat);
+        Assert.Equal(OctetStringFormat.AutoDate, calendar.ReadOctetFormat);
+        Assert.Equal("Авто (DLMS date)", calendar.AutoFormatLabel);
         Assert.Equal("2026-11-09 · пн", calendar.DisplayedValue);
         var calendarPreviews = calendar.ReadOctetPreviews;
         Assert.Equal(OctetStringFormat.DateReadOptions, calendarPreviews.Select(preview => preview.Format));
         Assert.True(calendarPreviews[0].Text == CalendarHex, "Date dropdown did not preview HEX, ISO and local dates together");
         Assert.Equal("2026-11-09 · пн", calendarPreviews[1].Text);
-        Assert.Equal("09.11.2026 · пн", calendarPreviews[2].Text);
+        Assert.Equal("2026-11-09 · пн", calendarPreviews[2].Text);
     }
 
     [Theory]

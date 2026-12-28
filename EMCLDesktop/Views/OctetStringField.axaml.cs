@@ -20,6 +20,22 @@ public partial class OctetStringField : UserControl
     public static readonly StyledProperty<bool> IsReadOnlyProperty =
         AvaloniaProperty.Register<OctetStringField, bool>(nameof(IsReadOnly), true);
 
+    public static readonly StyledProperty<string?> AutoLabelProperty =
+        AvaloniaProperty.Register<OctetStringField, string?>(nameof(AutoLabel));
+
+    public string? AutoLabel { get => GetValue(AutoLabelProperty); set => SetValue(AutoLabelProperty, value); }
+    public string FormatLabel => Format == OctetStringFormat.AutoDate ? AutoLabel ?? Format.Label : Format?.Label ?? "";
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == FormatProperty || change.Property == AutoLabelProperty)
+            RaisePropertyChanged(FormatLabelProperty, "", FormatLabel);
+    }
+
+    public static readonly DirectProperty<OctetStringField, string> FormatLabelProperty =
+        AvaloniaProperty.RegisterDirect<OctetStringField, string>(nameof(FormatLabel), field => field.FormatLabel);
+
     public string Text { get => GetValue(TextProperty); set => SetValue(TextProperty, value); }
     public OctetStringFormat? Format { get => GetValue(FormatProperty); set => SetValue(FormatProperty, value); }
     public IReadOnlyList<OctetStringPreview>? Previews { get => GetValue(PreviewsProperty); set => SetValue(PreviewsProperty, value); }
