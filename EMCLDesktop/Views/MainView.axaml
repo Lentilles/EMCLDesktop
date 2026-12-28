@@ -4,6 +4,7 @@
              xmlns:appconverters="using:EMCLDesktop.Converters"
              xmlns:vm="using:EMCLDesktop.ViewModels"
              xmlns:views="using:EMCLDesktop.Views"
+             xmlns:controls="using:EMCLDesktop.Views.Controls"
              x:Class="EMCLDesktop.Views.MainView"
              x:Name="MainContentView"
              x:DataType="vm:MainViewModel">
@@ -307,17 +308,13 @@
                                                         <ContentControl.ContentTemplate>
                                                             <DataTemplate x:DataType="vm:ProfileTableViewModel">
                                                                 <StackPanel Spacing="{StaticResource Space-8}">
-                                                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{StaticResource Space-8}">
-                                                                    <TextBlock Grid.Column="0" Text="{Binding PageSummary}"
-                                                                               Classes="muted" FontSize="{StaticResource FontSize-Label}"
-                                                                               VerticalAlignment="Center" />
-                                                                    <Button Grid.Column="1" Content="Назад" Classes="secondary"
-                                                                            IsEnabled="{Binding CanPreviousPage}"
-                                                                            Click="ProfilePreviousPageClick" />
-                                                                    <Button Grid.Column="2" Content="Далее" Classes="secondary"
-                                                                            IsEnabled="{Binding CanNextPage}"
-                                                                            Click="ProfileNextPageClick" />
-                                                                </Grid>
+                                                                <controls:TableSearch Columns="{Binding QueryColumns}"
+                                                                                      Expression="{Binding Expression, Mode=OneWay}"
+                                                                                      Validate="{Binding Validate}" Apply="{Binding Apply}"
+                                                                                      Suggest="{Binding Suggest}" />
+                                                                <controls:TablePager CurrentPage="{Binding CurrentPage, Mode=OneWay}"
+                                                                                     PageCount="{Binding PageCount}" RowCount="{Binding RowCount}"
+                                                                                     PageRange="{Binding PageRange}" GoToPage="{Binding GoToPage}" />
                                                                 <ScrollViewer HorizontalScrollBarVisibility="Auto"
                                                                               VerticalScrollBarVisibility="Disabled">
                                                                     <StackPanel Spacing="{StaticResource Space-0}">
@@ -339,12 +336,26 @@
                                                                                                 Background="{StaticResource Selection}" Padding="{StaticResource Padding-8}"
                                                                                                 BorderBrush="{StaticResource Border-Default}" BorderThickness="{StaticResource BorderWidth-Thin}">
                                                                                             <StackPanel Spacing="{StaticResource Space-3}">
-                                                                                                <TextBlock Text="{Binding Obis}"
-                                                                                                           FontWeight="SemiBold"
-                                                                                                           TextWrapping="Wrap" />
-                                                                                                <TextBlock Text="{Binding Name}"
-                                                                                                           Classes="muted" FontSize="{StaticResource FontSize-Label}"
-                                                                                                           TextWrapping="Wrap" />
+                                                                                                <views:ProfileSortButton HorizontalAlignment="Stretch"
+                                                                                                                         HorizontalContentAlignment="Stretch"
+                                                                                                                         Padding="{StaticResource Padding-8}"
+                                                                                                                         Background="Transparent"
+                                                                                                                         BorderThickness="{StaticResource BorderWidth-None}"
+                                                                                                                         ToolTip.Tip="Сортировать по колонке. Shift + нажатие добавляет колонку к сортировке."
+                                                                                                                         AutomationProperties.Name="{Binding Name, StringFormat='Сортировать по колонке {0}'}">
+                                                                                                    <StackPanel Spacing="{StaticResource Space-3}">
+                                                                                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource Space-5}">
+                                                                                                            <TextBlock Text="{Binding Descriptor.Number, StringFormat='[{0}]'}"
+                                                                                                                       Classes="muted" />
+                                                                                                            <TextBlock Grid.Column="1" Text="{Binding Obis}"
+                                                                                                                       FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                                                                            <TextBlock Grid.Column="2" Text="{Binding SortLabel}"
+                                                                                                                       Foreground="{StaticResource Accent}" FontWeight="Bold" />
+                                                                                                        </Grid>
+                                                                                                        <TextBlock Text="{Binding Name}" Classes="muted"
+                                                                                                                   FontSize="{StaticResource FontSize-Label}" TextWrapping="Wrap" />
+                                                                                                    </StackPanel>
+                                                                                                </views:ProfileSortButton>
                                                                                                 <ComboBox IsVisible="{Binding HasOctets}"
                                                                                                           ItemsSource="{Binding OctetFormats}"
                                                                                                           SelectedItem="{Binding OctetFormat, Mode=TwoWay}"

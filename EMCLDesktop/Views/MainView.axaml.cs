@@ -575,16 +575,32 @@ public partial class MainView : UserControl
             DataContext is MainViewModel viewModel)
             await viewModel.ReadProfileAsync(obj);
     }
+}
 
-    private void ProfilePreviousPageClick(object? sender, RoutedEventArgs e)
+public sealed class ProfileSortButton : Button
+{
+    private bool append;
+
+    protected override Type StyleKeyOverride => typeof(Button);
+
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
-        if (sender is Control { DataContext: ProfileTableViewModel table })
-            table.PreviousPage();
+        append = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        base.OnPointerPressed(e);
     }
 
-    private void ProfileNextPageClick(object? sender, RoutedEventArgs e)
+    protected override void OnKeyDown(KeyEventArgs e)
     {
-        if (sender is Control { DataContext: ProfileTableViewModel table })
-            table.NextPage();
+        if (e.Key is Key.Enter or Key.Space)
+            append = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        base.OnKeyDown(e);
+    }
+
+    protected override void OnClick()
+    {
+        base.OnClick();
+        if (DataContext is ProfileColumnViewModel column)
+            column.SortRequested?.Invoke(append);
+        append = false;
     }
 }

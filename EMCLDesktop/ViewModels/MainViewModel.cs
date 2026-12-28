@@ -1991,7 +1991,9 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
         using var operation = BeginOperation("чтение профиля");
         var bufferAttribute = obj.Attributes.FirstOrDefault(attribute =>
             attribute.Index == ProfileGenericMembers.Attributes.Buffer);
+        var settings = obj.ProfileTable?.CaptureSettings();
         obj.ProfileTable = null;
+        obj.ProfileBuffer = null;
         obj.ProfileTableStatus = "Чтение профиля…";
         IsReading = true;
         try
@@ -2019,6 +2021,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
                     Status = $"{obj.Obis}: чтение entries_in_use…";
                     var entries = await meter.ReadAsync(obj.ClassId, obj.LogicalName,
                         ProfileGenericMembers.Attributes.EntriesInUse, cancellationToken: operation.Token);
+                    operation.Token.ThrowIfCancellationRequested();
                     if (version != selectionVersion || meter != connection) return;
                     var entriesAttribute = obj.Attributes.FirstOrDefault(attribute =>
                         attribute.Index == ProfileGenericMembers.Attributes.EntriesInUse);
@@ -2028,6 +2031,12 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
                     {
                         if (bufferAttribute != null)
                             ApplyReadResult(obj, bufferAttribute, DlmsValue.Array());
+                        else
+                        {
+                            obj.ProfileBuffer = DlmsValue.Array();
+                            UpdateProfileTable(obj);
+                        }
+                        obj.ProfileTable?.RestoreSettings(settings);
                         Status = $"{obj.Obis}: профиль пуст.";
                         return;
                     }
@@ -2051,7 +2060,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
             }
 
             Status = $"{obj.Obis}: чтение buffer…";
-            if (!await ReadProfileBufferAsync(obj, bufferAttribute, meter, version, selection)) return;
+            if (!await ReadProfileBufferAsync(obj, bufferAttribute, meter, version, settings, selection)) return;
             string summary = $"{obj.Obis}: {obj.ProfileTableStatus}";
             if (obj.ProfileBuffer is not null && obj.ProfileCaptureObjects is not null && obj.ProfileTable is null)
                 ReportError(summary);
@@ -2087,8 +2096,11 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
     }
 
     private async Task<bool> ReadProfileBufferAsync(MeterObjectViewModel obj, AttributeViewModel? attribute,
-        MeterConnection meter, int version, SelectiveAccess? selection = null)
+        MeterConnection meter, int version, ProfileTableSettings? settings, SelectiveAccess? selection = null)
     {
+        obj.ProfileTable = null;
+        obj.ProfileBuffer = null;
+        obj.ProfileTableStatus = "Чтение профиля…";
         int progressVersion = ++profileReadVersion;
         ProfileReadProgress = default(ProfileBufferProgress);
         var progress = new Progress<ProfileBufferProgress>(value =>
@@ -2115,12 +2127,18 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
                     attribute.Type = $"{result.Type} ({(byte)result.Type})";
             }
             obj.ProfileBuffer = buffer;
-            UpdateProfileTable(obj);
+            UpdateProfileTable(obj, settings);
             return true;
         }
         catch (Exception) when (OperationToken.IsCancellationRequested)
         {
             obj.ProfileTableStatus = "Чтение профиля отменено.";
+            throw;
+        }
+        catch (Exception error)
+        {
+            if (version == selectionVersion && meter == connection)
+                obj.ProfileTableStatus = $"Ошибка чтения: {error.Message}";
             throw;
         }
         finally
@@ -2150,6 +2168,8 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
         int version = selectionVersion;
         int readCount = 0;
         using var operation = BeginOperation("чтение атрибутов");
+        // A grouped read refreshes capture_objects before buffer and clears the old table.
+        var profileSettings = obj.ProfileTable?.CaptureSettings();
         IsReading = true;
         try
         {
@@ -2170,8 +2190,10 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
                 }
                 if (version != selectionVersion || !meter.IsActive) break;
                 Status = $"Чтение {obj.Obis}: атрибут {attribute.Index}…";
-                if (await ReadAttributeCoreAsync(obj, attribute, meter, version))
+                if (await ReadAttributeCoreAsync(obj, attribute, meter, version, profileSettings))
                     readCount++;
+                else if (obj.IsProfileGeneric && attribute.Index == ProfileGenericMembers.Attributes.CaptureObjects)
+                    profileSettings = null;
             }
         }
         catch (Exception) when (operation.IsCancellationRequested)
@@ -2197,7 +2219,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
     }
 
     private async Task<bool> ReadAttributeCoreAsync(MeterObjectViewModel obj,
-        AttributeViewModel attribute, MeterConnection meter, int version)
+        AttributeViewModel attribute, MeterConnection meter, int version, ProfileTableSettings? profileSettings = null)
     {
         OperationToken.ThrowIfCancellationRequested();
         if (attribute.Index == CosemObject.LogicalNameAttributeIndex)
@@ -2216,7 +2238,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
         try
         {
             if (obj.IsProfileGeneric && attribute.Index == ProfileGenericMembers.Attributes.Buffer)
-                return await ReadProfileBufferAsync(obj, attribute, meter, version);
+                return await ReadProfileBufferAsync(obj, attribute, meter, version, profileSettings);
 
             var result = await meter.ReadAsync(obj.ClassId, obj.LogicalName, attribute.Index,
                 cancellationToken: OperationToken);
@@ -2289,7 +2311,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
         }
     }
 
-    private void UpdateProfileTable(MeterObjectViewModel obj)
+    private void UpdateProfileTable(MeterObjectViewModel obj, ProfileTableSettings? settings = null)
     {
         if (obj.ProfileCaptureObjects == null || obj.ProfileBuffer == null)
         {
@@ -2299,9 +2321,10 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
         }
         try
         {
-            obj.ProfileTable = ProfileGenericTableBuilder.Build(
-                obj.ProfileCaptureObjects, obj.ProfileBuffer, Objects);
-            obj.ProfileTableStatus = $"Строк: {obj.ProfileTable.RowCount}";
+            var table = ProfileGenericTableBuilder.Build(obj.ProfileCaptureObjects, obj.ProfileBuffer, Objects);
+            table.RestoreSettings(settings);
+            obj.ProfileTable = table;
+            obj.ProfileTableStatus = $"Строк: {table.TotalRowCount}";
         }
         catch (Exception error) when (error is FormatException or InvalidOperationException or OverflowException)
         {

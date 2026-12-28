@@ -1,4 +1,3 @@
-using System.Globalization;
 using EMCL.Core.Objects;
 using EMCL.Core.Values;
 using EMCL.Objects.ProfileGeneric;
@@ -45,7 +44,10 @@ public static class ProfileGenericTableBuilder
                 name += $" · элемент {capture.DataIndex}";
             columns[index] = new(capture.LogicalName.ToString(), name,
                 capture is { ClassId: CosemClassIds.Clock, AttributeIndex: 2 }
-                    ? OctetStringFormat.DlmsDateTime : OctetStringFormat.Hex);
+                    ? OctetStringFormat.DlmsDateTime : OctetStringFormat.Hex)
+            {
+                Capture = capture
+            };
         }
 
         var tableRows = new ProfileRowViewModel[rows.Length];
@@ -54,31 +56,9 @@ public static class ProfileGenericTableBuilder
             var fields = rows[rowIndex].Items;
             var cells = new ProfileCellViewModel[width];
             for (int columnIndex = 0; columnIndex < width; columnIndex++)
-            {
-                cells[columnIndex] = columnIndex >= fields.Length ? new("—")
-                    : fields[columnIndex].Type == DlmsType.OctetString || DlmsDisplay.IsNumeric(fields[columnIndex].Type)
-                        ? new(fields[columnIndex], columns[columnIndex])
-                        : new(DisplayCell(fields[columnIndex]));
-            }
+                cells[columnIndex] = new(columnIndex < fields.Length ? fields[columnIndex] : null, columns[columnIndex]);
             tableRows[rowIndex] = new(rowIndex + 1, cells);
         }
         return new(columns, tableRows);
-    }
-
-    private static string DisplayCell(DlmsValue value)
-    {
-        if (value.Type == DlmsType.DateTime)
-        {
-            try
-            {
-                return CosemDateTime.FromValue(value).ToDateTimeOffset()
-                    .ToString("yyyy-MM-dd HH:mm:ss.fff zzz", CultureInfo.InvariantCulture);
-            }
-            catch (Exception error) when (error is ArgumentException or InvalidOperationException)
-            {
-                // Special date fields are retained in their original byte form below.
-            }
-        }
-        return DlmsDisplay.Value(value);
     }
 }

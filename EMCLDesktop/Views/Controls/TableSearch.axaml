@@ -1,0 +1,32 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:query="using:EMCLDesktop.Services.TableQuery"
+             x:Class="EMCLDesktop.Views.Controls.TableSearch">
+    <StackPanel Spacing="{StaticResource Space-4}">
+        <TextBox x:Name="SearchBox" AutomationProperties.Name="Поиск по колонкам"
+                 PlaceholderText="Поиск по колонкам, например [2] &gt; 250 &amp; [3] contains(&quot;авария&quot;)"
+                 ToolTip.Tip="Введите номер, название или OBIS колонки. Используйте &amp; для И, | для ИЛИ и скобки для группировки.">
+            <TextBox.InnerRightContent>
+                <Button x:Name="ClearButton" Click="ClearClick" Content="×" IsVisible="False"
+                        AutomationProperties.Name="Очистить поиск" ToolTip.Tip="Очистить поиск"
+                        Background="Transparent" BorderThickness="{StaticResource BorderWidth-None}"
+                        Padding="{StaticResource Padding-10-8}" />
+            </TextBox.InnerRightContent>
+        </TextBox>
+        <TextBlock x:Name="ErrorLabel" IsVisible="False" TextWrapping="Wrap"
+                   Foreground="{StaticResource Error-Search}" />
+        <Popup x:Name="SuggestionsPopup" PlacementTarget="{Binding #SearchBox}" Placement="Bottom"
+               ShouldUseOverlayLayer="True">
+            <ListBox x:Name="SuggestionsList" MaxHeight="240" MaxWidth="520" Focusable="False"
+                     Background="{StaticResource Background-3}" BorderBrush="{StaticResource Border-Default}"
+                     BorderThickness="{StaticResource BorderWidth-Thin}"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="query:SearchSuggestion">
+                        <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Popup>
+    </StackPanel>
+</UserControl>

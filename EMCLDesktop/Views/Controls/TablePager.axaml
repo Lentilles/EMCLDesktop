@@ -1,0 +1,22 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="EMCLDesktop.Views.Controls.TablePager">
+    <StackPanel Spacing="{StaticResource Space-4}">
+        <WrapPanel Orientation="Horizontal" ItemSpacing="{StaticResource Space-8}"
+                   LineSpacing="{StaticResource Space-4}">
+            <Button x:Name="Previous" Classes="secondary" Content="Назад" Click="PreviousClick" />
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space-6}">
+                <TextBlock Text="Страница" VerticalAlignment="Center" />
+                <TextBox x:Name="PageInput" Width="92" TextAlignment="Center"
+                         AutomationProperties.Name="Номер страницы"
+                         ToolTip.Tip="Введите номер страницы и нажмите Enter" />
+                <TextBlock x:Name="Total" VerticalAlignment="Center" />
+            </StackPanel>
+            <Button x:Name="Next" Classes="secondary" Content="Далее" Click="NextClick" />
+            <TextBlock x:Name="RangeLabel" Classes="muted" VerticalAlignment="Center"
+                       FontSize="{StaticResource FontSize-Label}" />
+        </WrapPanel>
+        <TextBlock x:Name="ErrorLabel" IsVisible="False"
+                   Foreground="{StaticResource Error-Validation}" TextWrapping="Wrap" />
+    </StackPanel>
+</UserControl>
