@@ -23,7 +23,6 @@ public partial class MainView : UserControl
         InitializeComponent();
         TabStrip.RenameRequested += RenameTab;
         ConnectionSettings.CurrentSectionChanged += SelectConnectionSettingsSection;
-        AddHandler(KeyDownEvent, ShortcutKeyDown, RoutingStrategies.Tunnel);
         Workspaces.PropertyChanged += WorkspacesPropertyChanged;
         ShowSelectedSession();
     }
@@ -35,9 +34,26 @@ public partial class MainView : UserControl
     private int templateSelectionChangeVersion;
     private int batchConnectionVersion;
 
+    private bool CanUseShortcuts => IsEffectivelyEnabled && !DialogOverlay.IsVisible && DataContext is MainViewModel;
+
+    internal void NewTab()
+    {
+        if (CanUseShortcuts) Workspaces.NewTab();
+    }
+
+    internal void CloseSelectedTab()
+    {
+        if (CanUseShortcuts && Workspaces.SelectedTab is { } tab) Workspaces.Close(tab);
+    }
+
+    internal void OpenApplicationSettings()
+    {
+        if (CanUseShortcuts) Workspaces.Navigate(4);
+    }
+
     private async void ShortcutKeyDown(object? sender, KeyEventArgs e)
     {
-        if (DialogOverlay.IsVisible || DataContext is not MainViewModel) return;
+        if (!CanUseShortcuts) return;
         var shortcut = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
         // macOS reserves Cmd+Tab for switching apps, so also accept Ctrl+Tab there.
         if (e.Key == Key.Tab && (e.KeyModifiers & ~KeyModifiers.Shift) is KeyModifiers.Control or KeyModifiers.Meta)
@@ -53,11 +69,15 @@ public partial class MainView : UserControl
             {
                 case Key.T:
                     e.Handled = true;
-                    Workspaces.NewTab();
+                    NewTab();
                     break;
-                case Key.W when Workspaces.SelectedTab is { } tab:
+                case Key.W:
                     e.Handled = true;
-                    Workspaces.Close(tab);
+                    CloseSelectedTab();
+                    break;
+                case Key.OemComma when OperatingSystem.IsMacOS():
+                    e.Handled = true;
+                    OpenApplicationSettings();
                     break;
                 case Key.S:
                     e.Handled = true;
@@ -251,6 +271,8 @@ public partial class MainView : UserControl
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
+        if (e.RootVisual is InputElement root)
+            root.AddHandler(KeyDownEvent, ShortcutKeyDown, RoutingStrategies.Tunnel);
         DesktopUpdates.Current.StatusChanged += OnUpdateStatusChanged;
         RefreshUpdateSettings();
     }
@@ -258,6 +280,8 @@ public partial class MainView : UserControl
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         DesktopUpdates.Current.StatusChanged -= OnUpdateStatusChanged;
+        if (e.RootVisual is InputElement root)
+            root.RemoveHandler(KeyDownEvent, ShortcutKeyDown);
         base.OnDetachedFromVisualTree(e);
     }
 

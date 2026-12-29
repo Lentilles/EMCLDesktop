@@ -54,8 +54,13 @@
             <Setter Property="FontSize" Value="{StaticResource FontSize-Label}" />
             <Setter Property="Padding" Value="4,2" />
         </Style>
+        <Style Selector="TextBlock.hex.offset">
+            <Setter Property="FontFamily" Value="Menlo, Consolas, DejaVu Sans Mono, monospace" />
+            <Setter Property="Width" Value="60" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
         <Style Selector="Button.hex-byte">
-            <Setter Property="FontFamily" Value="monospace" />
+            <Setter Property="FontFamily" Value="Menlo, Consolas, DejaVu Sans Mono, monospace" />
             <Setter Property="FontSize" Value="{StaticResource FontSize-Label}" />
             <Setter Property="Width" Value="26" />
             <Setter Property="Height" Value="24" />
@@ -69,12 +74,13 @@
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Template">
                 <ControlTemplate>
-                    <Border Background="{TemplateBinding Background}" RenderOptions.EdgeMode="Aliased">
+                    <Grid Background="{TemplateBinding Background}">
+                        <Border BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                                RenderOptions.EdgeMode="Aliased" />
                         <ContentPresenter Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
-                                          BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
                                           HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
                                           VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
-                    </Border>
+                    </Grid>
                 </ControlTemplate>
             </Setter>
         </Style>
@@ -122,26 +128,40 @@
             <TextBlock Text="{Binding LeftStatus}" Classes="muted" TextWrapping="Wrap" />
             <TextBlock Grid.Column="1" Text="{Binding RightStatus}" Classes="muted" TextWrapping="Wrap" />
         </Grid>
-        <Grid Grid.Row="2" ColumnDefinitions="Auto,Auto,Auto,Auto,*" ColumnSpacing="8">
+        <Grid Grid.Row="2" ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*" ColumnSpacing="8">
             <Button Content="Сравнить" Classes="primary" Command="{Binding CompareCommand}" />
             <Button Grid.Column="1" Content="Отменить" Classes="secondary" Command="{Binding CompareCancelCommand}"
                     IsVisible="{Binding IsComparing}" />
             <RadioButton Grid.Column="2" Content="Пакеты" IsChecked="{Binding !ShowObjects, Mode=TwoWay}" GroupName="ComparisonView" />
             <RadioButton Grid.Column="3" Content="Объекты" IsChecked="{Binding ShowObjects, Mode=TwoWay}" GroupName="ComparisonView" />
-            <TextBlock Grid.Column="4" Text="{Binding VisibleStatus}" TextWrapping="Wrap" VerticalAlignment="Center" />
+            <CheckBox Grid.Column="4" Content="Только различия" IsChecked="{Binding DifferencesOnly, Mode=TwoWay}" />
+            <TextBlock Grid.Column="5" Text="{Binding VisibleStatus}" TextWrapping="Wrap" VerticalAlignment="Center" />
         </Grid>
-        <ListBox Grid.Row="3" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow, Mode=TwoWay}" IsVisible="{Binding !ShowObjects}"
-                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-            <ListBox.ItemTemplate>
-                <DataTemplate x:DataType="vm:LogComparisonRow">
-                    <Grid ColumnDefinitions="*,126,*" ColumnSpacing="8">
-                        <TextBlock Text="{Binding Left}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Left}" />
-                        <TextBlock Grid.Column="1" Text="{Binding Status}" Classes="comparison-text" Classes.changed="{Binding Changed}" HorizontalAlignment="Center" />
-                        <TextBlock Grid.Column="2" Text="{Binding Right}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Right}" />
-                    </Grid>
-                </DataTemplate>
-            </ListBox.ItemTemplate>
-        </ListBox>
+        <Grid Grid.Row="3" RowDefinitions="Auto,*" RowSpacing="6" IsVisible="{Binding !ShowObjects}">
+            <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
+                <TextBox Text="{Binding SearchText, Mode=TwoWay}" KeyDown="PacketSearchKeyDown"
+                         PlaceholderText="Поиск по пакетам: номер, OBIS, поле или HEX"
+                         AutomationProperties.Name="Поиск по пакетам"
+                         ToolTip.Tip="Поиск в обоих логах. Enter — дальше, Shift+Enter — назад." />
+                <Button Grid.Column="1" Content="↑" Classes="secondary" Click="FindPreviousClick"
+                        ToolTip.Tip="Предыдущее совпадение" AutomationProperties.Name="Предыдущее совпадение" />
+                <Button Grid.Column="2" Content="↓" Classes="secondary" Click="FindNextClick"
+                        ToolTip.Tip="Следующее совпадение" AutomationProperties.Name="Следующее совпадение" />
+                <TextBlock Grid.Column="3" Text="{Binding SearchStatus}" Classes="muted" VerticalAlignment="Center" />
+            </Grid>
+            <ListBox x:Name="PacketList" Grid.Row="1" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow, Mode=TwoWay}"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:LogComparisonRow">
+                        <Grid ColumnDefinitions="*,126,*" ColumnSpacing="8">
+                            <TextBlock Text="{Binding Left}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Left}" />
+                            <TextBlock Grid.Column="1" Text="{Binding Status}" Classes="comparison-text" Classes.changed="{Binding Changed}" HorizontalAlignment="Center" />
+                            <TextBlock Grid.Column="2" Text="{Binding Right}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Right}" />
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Grid>
         <ListBox Grid.Row="3" ItemsSource="{Binding Objects}" SelectedItem="{Binding SelectedObject, Mode=TwoWay}"
                  IsVisible="{Binding ShowObjects}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
             <ListBox.ItemTemplate>
@@ -189,8 +209,8 @@
                 <DataTemplate x:DataType="vm:ComparisonByteRow">
                     <Grid ColumnDefinitions="*,126,*" ColumnSpacing="8">
                         <StackPanel Orientation="Horizontal" Spacing="4">
-                            <TextBlock Classes="hex muted" Text="{Binding LeftOffset}" />
-                            <ItemsControl ItemsSource="{Binding Cells}">
+                            <TextBlock Classes="hex muted offset" Text="{Binding LeftOffset}" />
+                            <ItemsControl ItemsSource="{Binding Cells}" MinWidth="208">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
                                 </ItemsControl.ItemsPanel>
@@ -205,8 +225,8 @@
                             </ItemsControl>
                         </StackPanel>
                         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">
-                            <TextBlock Classes="hex muted" Text="{Binding RightOffset}" />
-                            <ItemsControl ItemsSource="{Binding Cells}">
+                            <TextBlock Classes="hex muted offset" Text="{Binding RightOffset}" />
+                            <ItemsControl ItemsSource="{Binding Cells}" MinWidth="208">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
                                 </ItemsControl.ItemsPanel>

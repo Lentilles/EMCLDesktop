@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using EMCLDesktop.ViewModels;
@@ -8,6 +9,22 @@ namespace EMCLDesktop.Views;
 public partial class LogComparisonView : UserControl
 {
     public LogComparisonView() => InitializeComponent();
+
+    private void FindNextClick(object? sender, RoutedEventArgs e) => FindPacket(false);
+    private void FindPreviousClick(object? sender, RoutedEventArgs e) => FindPacket(true);
+
+    private void PacketSearchKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        FindPacket(e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+        e.Handled = true;
+    }
+
+    private void FindPacket(bool backwards)
+    {
+        if (DataContext is LogComparisonViewModel vm && vm.FindPacket(backwards))
+            PacketList.ScrollIntoView(vm.SelectedRow!);
+    }
 
     private void LeftByteClick(object? sender, RoutedEventArgs e)
     {

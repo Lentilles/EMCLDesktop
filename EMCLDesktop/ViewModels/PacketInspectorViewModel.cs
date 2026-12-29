@@ -268,9 +268,7 @@ public sealed partial class PacketInspectorViewModel : ObservableObject, IDispos
         if (query.Length == 0) { SearchStatus = "Введите текст или HEX."; return false; }
         if (Packets.Count == 0) { SearchStatus = "Нет пакетов для поиска."; return false; }
 
-        string compact = string.Concat(query.Where(c => !char.IsWhiteSpace(c)));
-        string? hex = compact.Length >= 2 && compact.Length % 2 == 0 && compact.All(Uri.IsHexDigit)
-            ? compact : null;
+        var search = new PacketSearch(query);
         bool newQuery = !string.Equals(lastSearchText, query, StringComparison.Ordinal);
         int selected = SelectedPacket is null ? -1 : Packets.IndexOf(SelectedPacket);
         int start = newQuery || selected < 0 ? (backwards ? Packets.Count - 1 : 0)
@@ -280,25 +278,13 @@ public sealed partial class PacketInspectorViewModel : ObservableObject, IDispos
         {
             int index = (start + (backwards ? -step : step) + Packets.Count) % Packets.Count;
             var item = Packets[index];
-            if (!PacketMatches(item, query, hex)) continue;
+            if (!search.Contains(item.Summary) && !search.Matches(item.Packet, item.Packet.Bytes)) continue;
             SelectedPacket = item;
             SearchStatus = $"Пакет {index + 1} из {Packets.Count}";
             return true;
         }
         SearchStatus = "Совпадений нет.";
         return false;
-    }
-
-    private static bool PacketMatches(PacketItemViewModel item, string query, string? hex)
-    {
-        static bool Contains(string value, string search) => value.Contains(search, StringComparison.OrdinalIgnoreCase);
-        static bool MatchesField(InspectionField field, string search) =>
-            Contains(field.Name, search) || Contains(field.Value, search) || field.Children.Any(child => MatchesField(child, search));
-        var packet = item.Packet;
-        return Contains(item.Summary, query) || Contains(item.Details, query) ||
-            Contains(packet.ValueText, query) || Contains(packet.Origin, query) ||
-            packet.Fields.Any(field => MatchesField(field, query)) ||
-            hex is not null && Convert.ToHexString(packet.Bytes).Contains(hex, StringComparison.OrdinalIgnoreCase);
     }
 
     [RelayCommand] private void ApplyDecryption()

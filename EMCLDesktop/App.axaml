@@ -8,7 +8,9 @@
         <NativeMenu>
             <NativeMenuItem Header="О программе EMCL Desktop…" Click="AboutMenuItemClick" />
             <NativeMenuItemSeparator />
-            <NativeMenuItem Header="Параметры подключения…" Gesture="Meta+OemComma"
+            <NativeMenuItem Header="Настройки…" Gesture="Meta+OemComma"
+                            Click="ApplicationSettingsMenuItemClick" />
+            <NativeMenuItem Header="Параметры подключения…"
                             Click="ConnectionSettingsMenuItemClick" />
         </NativeMenu>
     </NativeMenu.Menu>

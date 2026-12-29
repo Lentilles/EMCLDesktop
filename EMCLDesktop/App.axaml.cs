@@ -74,6 +74,13 @@ public partial class App : Application
         }
     }
 
+    private void ApplicationSettingsMenuItemClick(object? sender, System.EventArgs e)
+    {
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime
+            { MainWindow: MainWindow mainWindow })
+            mainWindow.OpenApplicationSettings();
+    }
+
     private void ConnectionSettingsMenuItemClick(object? sender, System.EventArgs e)
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime

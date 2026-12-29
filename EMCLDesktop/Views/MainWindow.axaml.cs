@@ -122,6 +122,12 @@ public partial class MainWindow : Window
         }
     }
 
+    private void NewTabClick(object? sender, EventArgs e) => MainContent.NewTab();
+
+    private void CloseTabClick(object? sender, EventArgs e) => MainContent.CloseSelectedTab();
+
+    public void OpenApplicationSettings() => MainContent.OpenApplicationSettings();
+
     public void OpenConnectionSettings() => MainContent.OpenConnectionSettings();
 
     protected override void OnClosing(WindowClosingEventArgs e)

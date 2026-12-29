@@ -35,6 +35,11 @@ public sealed class LogComparisonRow : ObservableObject
         Pair.Right is null ? "Только слева" : !showBytes && !Pair.CanCompareFields ? "Нет полей" :
         Changed ? "Различия" : "Совпадает";
 
+    internal bool Matches(PacketSearch search) =>
+        search.Contains(Status) ||
+        Pair.Left is { } left && (search.Contains(Left) || search.Matches(left.Packet, left.Bytes)) ||
+        Pair.Right is { } right && (search.Contains(Right) || search.Matches(right.Packet, right.Bytes));
+
     private static string Describe(ComparisonPacket? packet) => packet is null ? "—" :
         $"№ {packet.FirstFrameId} · {packet.Key.Direction} · {packet.Key.Kind} {packet.Key.Target?.Obis}";
 }
@@ -46,12 +51,17 @@ public sealed record ComparisonByteRow(string LeftOffset, string RightOffset, IR
 public sealed partial class LogComparisonViewModel : ObservableObject, IDisposable
 {
     private bool disposed;
+    private bool searchStarted;
+    [ObservableProperty] public partial string SearchText { get; set; } = "";
+    [ObservableProperty] public partial string SearchStatus { get; private set; } = "";
     private ParsedLog? leftLog, rightLog;
     private const int BytesPerRow = 8;
     private const int RowsPerPage = 32;
     private ByteDifference[] bytes = [];
-    private const int BytesPerPage = BytesPerRow * RowsPerPage;
-    private readonly List<(int Left, int Right)> pageStarts = [];
+    private IReadOnlyList<LogComparisonRow> allRows = [];
+    private IReadOnlyList<ObjectComparisonRow> allObjects = [];
+    private readonly List<(int Index, InspectionRange Left, InspectionRange Right)> byteLines = [];
+    private int PageCount => (byteLines.Count + RowsPerPage - 1) / RowsPerPage;
     private int page;
     private PacketComparisonStructure? structure;
 
@@ -62,17 +72,29 @@ public sealed partial class LogComparisonViewModel : ObservableObject, IDisposab
     [ObservableProperty, NotifyPropertyChangedFor(nameof(VisibleStatus))]
     public partial string Status { get; private set; } = "";
     [ObservableProperty] public partial bool IsInputExpanded { get; set; } = true;
-    [ObservableProperty] public partial bool IsComparing { get; private set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(VisibleStatus))]
+    public partial bool IsComparing { get; private set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowPacketBytes), nameof(ShowBoth), nameof(ByteRowSpan))]
     public partial bool ShowBytes { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowPacketBytes), nameof(ShowBoth), nameof(VisibleStatus), nameof(FieldRow), nameof(FieldRowSpan))]
     public partial bool ShowObjects { get; set; }
+    [ObservableProperty] public partial bool DifferencesOnly { get; set; }
     public bool ShowPacketBytes => ShowBytes && !ShowObjects;
     public bool ShowBoth => !ShowBytes && !ShowObjects;
     public int ByteRowSpan => ShowBytes ? 3 : 1;
     public int FieldRow => ShowObjects ? 0 : 2;
     public int FieldRowSpan => ShowObjects ? 3 : 1;
-    public string VisibleStatus => ShowObjects && ObjectStatus.Length > 0 ? ObjectStatus : Status;
+    public string VisibleStatus
+    {
+        get
+        {
+            var summary = ShowObjects && ObjectStatus.Length > 0 ? ObjectStatus : Status;
+            if (!DifferencesOnly || IsComparing) return summary;
+            int total = ShowObjects ? allObjects.Count : allRows.Count;
+            int visible = ShowObjects ? Objects.Count : Rows.Count;
+            return total == 0 ? summary : visible == 0 ? "Различий нет." : $"Показано: {visible} из {total} · {summary}";
+        }
+    }
     [ObservableProperty] public partial IReadOnlyList<ObjectComparisonRow> Objects { get; private set; } = [];
     [ObservableProperty] public partial ObjectComparisonRow? SelectedObject { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(VisibleStatus))]
@@ -86,7 +108,42 @@ public sealed partial class LogComparisonViewModel : ObservableObject, IDisposab
     [ObservableProperty] public partial int HighlightedRow { get; private set; } = -1;
     [ObservableProperty] public partial string PageText { get; private set; } = "";
     public bool CanGoBack => page > 0;
-    public bool CanGoForward => page + 1 < pageStarts.Count;
+    public bool CanGoForward => page + 1 < PageCount;
+
+    partial void OnSearchTextChanged(string value) => ResetSearch();
+
+    private void ResetSearch()
+    {
+        searchStarted = false;
+        SearchStatus = "";
+    }
+
+    public bool FindPacket(bool backwards = false)
+    {
+        string query = SearchText.Trim();
+        if (query.Length == 0) { SearchStatus = "Введите текст или HEX."; return false; }
+        if (Rows.Count == 0) { SearchStatus = "Нет пакетов для поиска."; return false; }
+
+        var search = new PacketSearch(query);
+        int index = backwards ? 0 : -1;
+        if (searchStarted && SelectedRow is not null)
+        {
+            for (int i = 0; i < Rows.Count; i++)
+                if (Rows[i] == SelectedRow) { index = i; break; }
+        }
+        int step = backwards ? -1 : 1;
+        for (int i = 0; i < Rows.Count; i++)
+        {
+            index = (index + step + Rows.Count) % Rows.Count;
+            if (!Rows[index].Matches(search)) continue;
+            SelectedRow = Rows[index];
+            searchStarted = true;
+            SearchStatus = $"Строка {index + 1} из {Rows.Count}";
+            return true;
+        }
+        SearchStatus = "Совпадений нет.";
+        return false;
+    }
 
     partial void OnLeftTextChanged(string value)
     {
@@ -105,10 +162,11 @@ public sealed partial class LogComparisonViewModel : ObservableObject, IDisposab
     private void Reset()
     {
         CompareCommand.Cancel();
+        ResetSearch();
         SelectedRow = null;
-        Rows = [];
+        allRows = Rows = [];
         SelectedObject = null;
-        Objects = [];
+        allObjects = Objects = [];
         ObjectStatus = "";
         Status = "";
     }
@@ -150,16 +208,15 @@ public sealed partial class LogComparisonViewModel : ObservableObject, IDisposab
             RightStatus = Describe(rightLog);
             if (showBytes != ShowBytes)
                 foreach (var row in rows) row.SetMode(ShowBytes);
-            Rows = rows;
-            SelectedRow = Rows.FirstOrDefault();
-            Objects = objects.Rows;
-            SelectedObject = Objects.FirstOrDefault();
-            ObjectStatus = Objects.Count == 0 ? "Объекты с OBIS не найдены." :
-                $"Объектов: {Objects.Count} · С различиями: {Objects.Count(item => item.Changed)}";
+            allRows = rows;
+            allObjects = objects.Rows;
+            ApplyFilter();
+            ObjectStatus = allObjects.Count == 0 ? "Объекты с OBIS не найдены." :
+                $"Объектов: {allObjects.Count} · С различиями: {allObjects.Count(item => item.Changed)}";
             if (objects.InvalidLeft + objects.InvalidRight != 0)
                 ObjectStatus += $" · Ошибочных записей слева: {objects.InvalidLeft}, справа: {objects.InvalidRight}";
-            IsInputExpanded = Rows.Count == 0;
-            Status = Rows.Count == 0 ? "Пакеты не найдены." :
+            IsInputExpanded = allRows.Count == 0;
+            Status = allRows.Count == 0 ? "Пакеты не найдены." :
                 $"Пар: {result.Pairs.Count(p => p.IsPaired)} · Без пары: {result.Pairs.Count(p => !p.IsPaired && !p.Ambiguous)} · Неоднозначно: {result.Pairs.Count(p => p.Ambiguous)}";
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -187,12 +244,30 @@ public sealed partial class LogComparisonViewModel : ObservableObject, IDisposab
     }
     partial void OnSelectedRowChanged(LogComparisonRow? value)
     {
+        SearchStatus = "";
         if (!ShowObjects) ShowDetails();
     }
     partial void OnShowBytesChanged(bool value)
     {
-        foreach (var row in Rows) row.SetMode(value);
-        UpdateDetailStatus();
+        ResetSearch();
+        foreach (var row in allRows) row.SetMode(value);
+        if (DifferencesOnly) ApplyFilter();
+        else UpdateDetailStatus();
+    }
+
+    partial void OnDifferencesOnlyChanged(bool value) => ApplyFilter();
+
+    private void ApplyFilter()
+    {
+        ResetSearch();
+        var packet = SelectedRow;
+        var obj = SelectedObject;
+        Rows = DifferencesOnly ? allRows.Where(row => row.Changed).ToArray() : allRows;
+        Objects = DifferencesOnly ? allObjects.Where(row => row.Changed).ToArray() : allObjects;
+        SelectedRow = packet is not null && Rows.Contains(packet) ? packet : Rows.FirstOrDefault();
+        SelectedObject = obj is not null && Objects.Contains(obj) ? obj : Objects.FirstOrDefault();
+        if (ShowObjects ? obj == SelectedObject : packet == SelectedRow) ShowDetails();
+        OnPropertyChanged(nameof(VisibleStatus));
     }
 
     private void ShowDetails()
@@ -202,7 +277,7 @@ public sealed partial class LogComparisonViewModel : ObservableObject, IDisposab
         Fields = [];
         bytes = [];
         page = 0;
-        pageStarts.Clear();
+        byteLines.Clear();
         var pair = SelectedRow?.Pair;
         if (ShowObjects)
         {
@@ -214,13 +289,21 @@ public sealed partial class LogComparisonViewModel : ObservableObject, IDisposab
             Fields = structure.Fields;
             bytes = PacketDifferences.Bytes(pair).ToArray();
             int left = 0, right = 0;
-            for (int i = 0; i < bytes.Length; i++)
+            for (int i = 0; i < bytes.Length; i += BytesPerRow)
             {
-                if (i % BytesPerPage == 0) pageStarts.Add((left, right));
-                if (bytes[i].Left.HasValue) left++;
-                if (bytes[i].Right.HasValue) right++;
+                int leftStart = left, rightStart = right;
+                bool changed = false;
+                for (int j = i; j < Math.Min(i + BytesPerRow, bytes.Length); j++)
+                {
+                    changed |= bytes[j].Changed;
+                    if (bytes[j].Left.HasValue) left++;
+                    if (bytes[j].Right.HasValue) right++;
+                }
+                if (!DifferencesOnly || changed)
+                    byteLines.Add((i, new(leftStart, left - leftStart), new(rightStart, right - rightStart)));
             }
         }
+        if (DifferencesOnly) Fields = Fields.Where(field => field.Changed).ToArray();
         UpdateDetailStatus();
         UpdatePage();
     }
@@ -236,7 +319,8 @@ public sealed partial class LogComparisonViewModel : ObservableObject, IDisposab
     public void SelectByte(InspectorByteViewModel? value)
     {
         if (value is null || structure is null) return;
-        SelectedField = structure.OwnerOf(value);
+        var field = structure.OwnerOf(value);
+        SelectedField = DifferencesOnly && field?.Changed != true ? null : field;
         Highlight();
     }
 
@@ -258,10 +342,16 @@ public sealed partial class LogComparisonViewModel : ObservableObject, IDisposab
 
     private int FindPage(FieldDifference field)
     {
-        var left = field.LeftField?.Ranges.FirstOrDefault();
-        var right = field.RightField?.Ranges.FirstOrDefault();
-        if (left is { Length: > 0 }) return pageStarts.FindLastIndex(start => start.Left <= left.Value.Offset);
-        if (right is { Length: > 0 }) return pageStarts.FindLastIndex(start => start.Right <= right.Value.Offset);
+        static bool Overlaps(InspectionField? field, InspectionRange line) =>
+            line.Length > 0 && field?.Ranges.Any(range => range.Length > 0 &&
+                range.Offset < line.Offset + line.Length && line.Offset < range.Offset + range.Length) == true;
+
+        for (int i = 0; i < byteLines.Count; i++)
+        {
+            var line = byteLines[i];
+            if (Overlaps(field.LeftField, line.Left) || Overlaps(field.RightField, line.Right))
+                return i / RowsPerPage;
+        }
         return -1;
     }
 
@@ -303,19 +393,20 @@ public sealed partial class LogComparisonViewModel : ObservableObject, IDisposab
 
     private void UpdatePage()
     {
-        int start = page * BytesPerPage;
-        int end = Math.Min(bytes.Length, start + BytesPerPage);
-        var (a, b) = pageStarts.Count == 0 ? (0, 0) : pageStarts[page];
+        int start = page * RowsPerPage;
         var rows = new List<ComparisonByteRow>();
-        for (int i = start; i < end; i += BytesPerRow)
+        for (int r = start; r < Math.Min(start + RowsPerPage, byteLines.Count); r++)
         {
+            var (i, left, right) = byteLines[r];
+            int a = left.Offset, b = right.Offset;
+            int end = Math.Min(bytes.Length, i + BytesPerRow);
             var cells = new List<ComparisonByte>(BytesPerRow);
             var row = new ComparisonByteRow($"{a:X6}", $"{b:X6}", cells);
-            for (int j = i; j < Math.Min(end, i + BytesPerRow); j++)
+            for (int j = i; j < end; j++)
             {
                 var item = bytes[j];
                 var border = PacketStructure.RangeBorder(j > i && bytes[j - 1].Changed,
-                    j + 1 < Math.Min(end, i + BytesPerRow) && bytes[j + 1].Changed);
+                    j + 1 < end && bytes[j + 1].Changed);
                 cells.Add(new(item.Left.HasValue ? structure!.Left.ByteAt(a++) : null,
                     item.Right.HasValue ? structure!.Right.ByteAt(b++) : null, item.Changed, border));
             }
@@ -323,7 +414,7 @@ public sealed partial class LogComparisonViewModel : ObservableObject, IDisposab
         }
         ByteRows = rows;
         Highlight();
-        PageText = bytes.Length == 0 ? "" : $"{page + 1} / {pageStarts.Count}";
+        PageText = PageCount == 0 ? "" : $"{page + 1} / {PageCount}";
         OnPropertyChanged(nameof(CanGoBack));
         OnPropertyChanged(nameof(CanGoForward));
     }

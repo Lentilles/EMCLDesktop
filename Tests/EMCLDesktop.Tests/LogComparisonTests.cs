@@ -342,4 +342,107 @@ public sealed class LogComparisonTests
         Assert.Empty(vm.Rows);
         Assert.False(vm.IsComparing);
     }
+
+    [Fact]
+    public async Task DifferencesOnly_FollowsComparisonModeAndRestoresHiddenPackets()
+    {
+        using var vm = new LogComparisonViewModel
+        {
+            LeftText = Exchange, RightText = Exchange.Replace("C1", "C2"), DifferencesOnly = true
+        };
+        await vm.CompareCommand.ExecuteAsync(null);
+        Assert.Empty(vm.Rows);
+        Assert.Null(vm.SelectedRow);
+        Assert.Equal("Различий нет.", vm.VisibleStatus);
+        vm.ShowBytes = true;
+        Assert.Equal(2, vm.Rows.Count);
+        Assert.NotEmpty(vm.ByteRows);
+        vm.ShowBytes = false;
+        Assert.Empty(vm.ByteRows);
+        vm.DifferencesOnly = false;
+        Assert.Equal(2, vm.Rows.Count);
+        Assert.NotEmpty(vm.Fields);
+    }
+
+    [Fact]
+    public async Task DifferencesOnly_KeepsUnpairedPacketsAndObjectsAndFiltersDetails()
+    {
+        using var vm = new LogComparisonViewModel
+        {
+            LeftText = $"{Exchange}\n{OtherRequest}\n{Reply}", RightText = Exchange
+        };
+        await vm.CompareCommand.ExecuteAsync(null);
+        var selected = vm.SelectedRow = vm.Rows[2];
+        vm.DifferencesOnly = true;
+        Assert.Same(selected, vm.SelectedRow);
+        Assert.Equal(2, vm.Rows.Count);
+        Assert.All(vm.Rows, row => Assert.True(row.Changed));
+        vm.ShowObjects = true;
+        Assert.Equal("Только слева", Assert.Single(vm.Objects).Status);
+        Assert.NotEmpty(vm.Fields);
+        Assert.All(vm.Fields, field => Assert.True(field.Changed));
+        vm.DifferencesOnly = false;
+        Assert.Equal(2, vm.Objects.Count);
+        Assert.Equal(4, vm.Rows.Count);
+    }
+
+    [Fact]
+    public async Task DifferencesOnly_CompactsBytePagesWithoutRenumberingOffsets()
+    {
+        string value = "C401C1000982012C" + new string('A', 600);
+        using var vm = new LogComparisonViewModel { LeftText = value, RightText = value[..^2] + "BB" };
+        await vm.CompareCommand.ExecuteAsync(null);
+        vm.DifferencesOnly = true;
+        var row = Assert.Single(vm.ByteRows);
+        Assert.Equal("000130", row.LeftOffset);
+        Assert.Equal(307, Assert.Single(row.Cells, cell => cell.Changed).Left!.Offset);
+        Assert.False(vm.CanGoForward);
+        Assert.NotEmpty(vm.Fields);
+        Assert.All(vm.Fields, field => Assert.True(field.Changed));
+        vm.DifferencesOnly = false;
+        Assert.True(vm.CanGoForward);
+        Assert.Equal("000000", vm.ByteRows[0].LeftOffset);
+    }
+
+    [Fact]
+    public async Task PacketSearch_WrapsAndSkipsRowsHiddenByDifferencesOnly()
+    {
+        using var vm = new LogComparisonViewModel
+        {
+            LeftText = $"{Exchange}\n{OtherRequest}\n{Reply}", RightText = Exchange
+        };
+        await vm.CompareCommand.ExecuteAsync(null);
+        vm.SearchText = "get REQUEST";
+        Assert.True(vm.FindPacket());
+        Assert.Same(vm.Rows[0], vm.SelectedRow);
+        Assert.True(vm.FindPacket());
+        Assert.Same(vm.Rows[2], vm.SelectedRow);
+        Assert.True(vm.FindPacket());
+        Assert.Same(vm.Rows[0], vm.SelectedRow);
+        Assert.True(vm.FindPacket(backwards: true));
+        Assert.Same(vm.Rows[2], vm.SelectedRow);
+
+        vm.SearchText = "1.0.32.7.0.255";
+        Assert.True(vm.FindPacket());
+        vm.DifferencesOnly = true;
+        Assert.Empty(vm.SearchStatus);
+        Assert.False(vm.FindPacket());
+        Assert.Equal("Совпадений нет.", vm.SearchStatus);
+    }
+
+    [Fact]
+    public async Task PacketSearch_FindsRightHandHexAndDecodedValues()
+    {
+        using var vm = new LogComparisonViewModel { LeftText = Exchange, RightText = Request + "\nC401C1001208FE" };
+        await vm.CompareCommand.ExecuteAsync(null);
+        foreach (var query in new[] { "12 08 fe", "2302", "2301", "№ 2" })
+        {
+            vm.SearchText = query;
+            Assert.True(vm.FindPacket(), query);
+            Assert.Same(vm.Rows[1], vm.SelectedRow);
+        }
+        vm.LeftText = "";
+        Assert.Empty(vm.SearchStatus);
+        Assert.False(vm.FindPacket());
+    }
 }
