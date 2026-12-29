@@ -431,7 +431,8 @@ public sealed partial class PacketInspectorViewModel : ObservableObject, IDispos
 
     private void ReconcileLive(long firstId, IReadOnlyList<InspectedPacket> changed)
     {
-        var selected = SelectedPacket;
+        // A live decode can finish after the user switches to the text log.
+        var selected = IsLive ? SelectedPacket : null;
         var selectedField = SelectedField?.Field;
         int selectedPage = bytePage;
         int removeCount = 0;
@@ -458,6 +459,7 @@ public sealed partial class PacketInspectorViewModel : ObservableObject, IDispos
             }
         }
         livePackets.AddRange(added);
+        if (!IsLive) return;
         if (selectionSurvives && !ReferenceEquals(SelectedPacket, selected))
         {
             SelectedPacket = selected;

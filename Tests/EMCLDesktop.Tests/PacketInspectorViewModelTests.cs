@@ -39,15 +39,41 @@ public class PacketInspectorViewModelTests
         Assert.Single(other.Packets);
         inspector.SourceIndex = 1;
         Assert.Same(textPacket, inspector.SelectedPacket);
+    }
 
-        static async Task WaitForPacketsAsync(PacketInspectorViewModel viewModel)
+    [Fact]
+    public async Task LiveReset_SwitchingToTextDuringRefreshPreservesTextSelection()
+    {
+        var trace = new DiagnosticTrace();
+        trace.LogBytes("TCP", "TX", GetRequestApdu);
+        using var inspector = new PacketInspectorViewModel(trace) { SourceIndex = 1 };
+        inspector.InputText = $"TX: {FormatHex(GetRequestApdu)}";
+        await inspector.AnalyzeTextCommand.ExecuteAsync(null);
+        var textPacket = Assert.Single(inspector.Packets);
+        inspector.SourceIndex = 0;
+        inspector.IsActive = true;
+        await WaitForPacketsAsync(inspector);
+
+        // Switch after the live decode completes, before its selection is reconciled.
+        inspector.Packets.CollectionChanged += (_, args) =>
         {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            while (!viewModel.HasPackets)
-            {
-                await viewModel.RefreshLiveAsync();
-                await Task.Delay(10, timeout.Token);
-            }
+            if (args.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Reset)
+                inspector.SourceIndex = 1;
+        };
+        trace.Clear();
+        await inspector.RefreshLiveAsync();
+
+        Assert.True(inspector.IsText);
+        Assert.Same(textPacket, inspector.SelectedPacket);
+    }
+
+    private static async Task WaitForPacketsAsync(PacketInspectorViewModel viewModel)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        while (!viewModel.HasPackets)
+        {
+            await viewModel.RefreshLiveAsync();
+            await Task.Delay(10, timeout.Token);
         }
     }
 
