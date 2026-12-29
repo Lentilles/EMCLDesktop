@@ -2,17 +2,14 @@ name: Build and release
 
 on:
   push:
-    branches: ['**']
     tags: ['v*']
-  pull_request:
-  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
   group: build-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  cancel-in-progress: false
 
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: '1'
@@ -23,6 +20,7 @@ env:
 
 jobs:
   build:
+    if: github.event.created
     name: Build ${{ matrix.rid }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
@@ -70,16 +68,11 @@ jobs:
       - name: Select version
         id: version
         run: |
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-              echo 'Expected a version tag such as v1.2.3 or v1.2.3-rc.1' >&2
-              exit 1
-            fi
-            version="${GITHUB_REF_NAME#v}"
-          else
-            version="0.0.1-ci.${GITHUB_RUN_NUMBER}"
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo 'Expected a version tag such as v1.2.3 or v1.2.3-rc.1' >&2
+            exit 1
           fi
-          echo "value=$version" >> "$GITHUB_OUTPUT"
+          echo "value=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
 
       - name: Run tests on native architecture
         run: dotnet test Tests/EMCLDesktop.Tests/EMCLDesktop.Tests.csproj -c Release
@@ -130,7 +123,6 @@ jobs:
   release:
     name: Publish GitHub Release
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v') && github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

@@ -80,7 +80,7 @@ Existing ZIP, TAR.GZ, and DMG builds do not update themselves. To enable updates
 
 Each architecture has its own update channel. Releases contain complete update packages; prereleases and delta packages are not used. macOS Velopack builds are not signed with a Developer ID or notarized and may be blocked by Gatekeeper; see the macOS distribution notes below. When multiple application instances are open, close the other instances before clicking **Update**.
 
-The [Build and release](.github/workflows/release.yml) workflow runs on pushes, pull requests, and manual dispatches through Actions. For each of the six targets, it runs tests, publishes a self-contained Release build, and packages it on a runner with the matching architecture. Regular builds are available as Actions artifacts for 14 days.
+The [Build and release](.github/workflows/release.yml) workflow builds and publishes releases only when you push a new version tag matching `v*` to GitHub. For each of the six targets, it runs tests, publishes a self-contained Release build, and packages it on a runner with the matching architecture. Packages are available as Actions artifacts for 14 days.
 
 | Platform | Release package |
 | --- | --- |
@@ -101,7 +101,7 @@ Once all six builds succeed, the workflow creates a GitHub Release with the pack
 
 Each Velopack package includes the README, the application's MIT license, and the EMCL license. The release also includes full update packages, channel indexes, and checksums for all published files.
 
-CI checks out the library from `Lentilles/EMCL` into a sibling directory. Its commit is pinned in the workflow's `EMCL_REF`; update that SHA when upgrading the dependency. No additional secrets are needed if EMCL is public. If EMCL is private, add an `EMCL_READ_TOKEN` secret under **Settings → Secrets and variables → Actions**, with permission to read the EMCL repository contents. The application's default `GITHUB_TOKEN` does not grant access to another private repository, and pull requests from forks do not receive this secret either.
+CI checks out the library from `Lentilles/EMCL` into a sibling directory. Its commit is pinned in the workflow's `EMCL_REF`; update that SHA when upgrading the dependency. No additional secrets are needed if EMCL is public. If EMCL is private, add an `EMCL_READ_TOKEN` secret under **Settings → Secrets and variables → Actions**, with permission to read the EMCL repository contents. The application's default `GITHUB_TOKEN` does not grant access to another private repository.
 
 Publishing uses the built-in `GITHUB_TOKEN`, with `contents: write` permission granted only to the release job. No separate token is needed for GitHub Releases. GitHub Actions and the referenced `actions/*` must be allowed in the repository settings.
 
