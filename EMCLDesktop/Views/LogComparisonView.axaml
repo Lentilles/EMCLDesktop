@@ -1,0 +1,255 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:EMCLDesktop.ViewModels"
+             xmlns:packets="using:EMCLDesktop.Services.PacketInspection"
+             x:Class="EMCLDesktop.Views.LogComparisonView"
+             Background="{StaticResource Background-1}"
+             x:DataType="vm:LogComparisonViewModel">
+    <UserControl.Styles>
+        <Style Selector="Expander">
+            <Setter Property="Background" Value="{StaticResource Background-2}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Border-Subtle}" />
+            <Setter Property="BorderThickness" Value="{StaticResource BorderWidth-Thin}" />
+            <Setter Property="CornerRadius" Value="{StaticResource Radius-Small}" />
+            <Setter Property="Padding" Value="0" />
+        </Style>
+        <Style Selector="Expander /template/ Border#ExpanderContent">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="8" />
+            <Setter Property="Margin" Value="0" />
+        </Style>
+        <Style Selector="Expander /template/ ToggleButton#ExpanderHeader">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Foreground" Value="{StaticResource Text-Heading}" />
+        </Style>
+        <Style Selector="ListBox">
+            <Setter Property="Background" Value="{StaticResource Background-1}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Border-Subtle}" />
+            <Setter Property="BorderThickness" Value="{StaticResource BorderWidth-Thin}" />
+        </Style>
+        <Style Selector="TextBox.log">
+            <Setter Property="Background" Value="{StaticResource Background-1}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Border-Strong}" />
+            <Setter Property="Foreground" Value="{StaticResource Text-Default}" />
+            <Setter Property="AcceptsReturn" Value="True" />
+            <Setter Property="FontFamily" Value="monospace" />
+            <Setter Property="FontSize" Value="{StaticResource FontSize-Caption}" />
+            <Setter Property="Height" Value="104" />
+            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Auto" />
+            <Setter Property="TextWrapping" Value="NoWrap" />
+        </Style>
+        <Style Selector="TextBlock.comparison-text">
+            <Setter Property="Padding" Value="4,2" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.changed">
+            <Setter Property="Background" Value="{StaticResource Error-Background}" />
+            <Setter Property="Foreground" Value="{StaticResource Error-Text}" />
+        </Style>
+        <Style Selector="TextBlock.hex">
+            <Setter Property="FontFamily" Value="monospace" />
+            <Setter Property="FontSize" Value="{StaticResource FontSize-Label}" />
+            <Setter Property="Padding" Value="4,2" />
+        </Style>
+        <Style Selector="Button.hex-byte">
+            <Setter Property="FontFamily" Value="monospace" />
+            <Setter Property="FontSize" Value="{StaticResource FontSize-Label}" />
+            <Setter Property="Width" Value="26" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="{TemplateBinding Background}" RenderOptions.EdgeMode="Aliased">
+                        <ContentPresenter Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
+                                          BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                                          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="Button.hex-byte.changed" x:DataType="vm:ComparisonByte">
+            <Setter Property="Background" Value="{StaticResource Error-Background}" />
+            <Setter Property="Foreground" Value="{StaticResource Error-Text}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Error-Border}" />
+            <Setter Property="BorderThickness" Value="{Binding DifferenceBorder}" />
+        </Style>
+        <Style Selector="Button.hex-byte.left.highlighted" x:DataType="vm:ComparisonByte">
+            <Setter Property="BorderThickness" Value="{Binding Left.ByteBorderThickness}" />
+        </Style>
+        <Style Selector="Button.hex-byte.right.highlighted" x:DataType="vm:ComparisonByte">
+            <Setter Property="BorderThickness" Value="{Binding Right.ByteBorderThickness}" />
+        </Style>
+        <Style Selector="Button.hex-byte.highlighted">
+            <Setter Property="Background" Value="{StaticResource Selection}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+            <Setter Property="Foreground" Value="{StaticResource Accent-Light}" />
+        </Style>
+        <Style Selector="Button.hex-byte.changed.highlighted">
+            <Setter Property="Background" Value="{StaticResource Packet-ErrorSelection}" />
+            <Setter Property="Foreground" Value="{StaticResource Packet-ErrorSelectionText}" />
+        </Style>
+        <Style Selector="ListBoxItem">
+            <Setter Property="Foreground" Value="{StaticResource Text-Default}" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Padding" Value="6,3" />
+        </Style>
+        <Style Selector="ListBoxItem:selected /template/ ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource Selection}" />
+        </Style>
+    </UserControl.Styles>
+    <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto,3*" RowSpacing="6" Margin="12">
+        <Expander Header="DLMS-логи" IsExpanded="{Binding IsInputExpanded, Mode=TwoWay}"
+                  HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                <TextBox Classes="log" Text="{Binding LeftText, Mode=TwoWay}" PlaceholderText="Вставьте первый лог"
+                         AutomationProperties.Name="Первый DLMS-лог" />
+                <TextBox Grid.Column="1" Classes="log" Text="{Binding RightText, Mode=TwoWay}" PlaceholderText="Вставьте второй лог"
+                         AutomationProperties.Name="Второй DLMS-лог" />
+            </Grid>
+        </Expander>
+        <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="12">
+            <TextBlock Text="{Binding LeftStatus}" Classes="muted" TextWrapping="Wrap" />
+            <TextBlock Grid.Column="1" Text="{Binding RightStatus}" Classes="muted" TextWrapping="Wrap" />
+        </Grid>
+        <Grid Grid.Row="2" ColumnDefinitions="Auto,Auto,Auto,Auto,*" ColumnSpacing="8">
+            <Button Content="Сравнить" Classes="primary" Command="{Binding CompareCommand}" />
+            <Button Grid.Column="1" Content="Отменить" Classes="secondary" Command="{Binding CompareCancelCommand}"
+                    IsVisible="{Binding IsComparing}" />
+            <RadioButton Grid.Column="2" Content="Пакеты" IsChecked="{Binding !ShowObjects, Mode=TwoWay}" GroupName="ComparisonView" />
+            <RadioButton Grid.Column="3" Content="Объекты" IsChecked="{Binding ShowObjects, Mode=TwoWay}" GroupName="ComparisonView" />
+            <TextBlock Grid.Column="4" Text="{Binding VisibleStatus}" TextWrapping="Wrap" VerticalAlignment="Center" />
+        </Grid>
+        <ListBox Grid.Row="3" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow, Mode=TwoWay}" IsVisible="{Binding !ShowObjects}"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:LogComparisonRow">
+                    <Grid ColumnDefinitions="*,126,*" ColumnSpacing="8">
+                        <TextBlock Text="{Binding Left}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Left}" />
+                        <TextBlock Grid.Column="1" Text="{Binding Status}" Classes="comparison-text" Classes.changed="{Binding Changed}" HorizontalAlignment="Center" />
+                        <TextBlock Grid.Column="2" Text="{Binding Right}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Right}" />
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+        <ListBox Grid.Row="3" ItemsSource="{Binding Objects}" SelectedItem="{Binding SelectedObject, Mode=TwoWay}"
+                 IsVisible="{Binding ShowObjects}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="packets:ObjectComparisonRow">
+                    <Grid ColumnDefinitions="*,126,*" ColumnSpacing="8">
+                        <TextBlock Text="{Binding Left}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Left}" />
+                        <TextBlock Grid.Column="1" Text="{Binding Status}" Classes="comparison-text" Classes.changed="{Binding Changed}" HorizontalAlignment="Center" />
+                        <TextBlock Grid.Column="2" Text="{Binding Right}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Right}" />
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+        <Grid Grid.Row="4" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="10" IsVisible="{Binding !ShowObjects}">
+            <RadioButton Content="Поля и байты" IsChecked="{Binding !ShowBytes, Mode=TwoWay}" GroupName="ComparisonMode" />
+            <RadioButton Grid.Column="1" Content="Только байты" IsChecked="{Binding ShowBytes, Mode=TwoWay}" GroupName="ComparisonMode" />
+            <TextBlock Grid.Column="2" Text="{Binding DetailStatus}" TextTrimming="CharacterEllipsis"
+                       ToolTip.Tip="{Binding DetailStatus}" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" IsVisible="{Binding SelectedRow}">
+                <Button Content="‹" Classes="secondary" Command="{Binding PreviousPageCommand}" IsEnabled="{Binding CanGoBack}"
+                        AutomationProperties.Name="Предыдущая страница байтов" />
+                <TextBlock Text="{Binding PageText}" VerticalAlignment="Center" />
+                <Button Content="›" Classes="secondary" Command="{Binding NextPageCommand}" IsEnabled="{Binding CanGoForward}"
+                        AutomationProperties.Name="Следующая страница байтов" />
+            </StackPanel>
+        </Grid>
+        <Grid Grid.Row="5" ColumnDefinitions="*,126,*" ColumnSpacing="8" IsVisible="{Binding !ShowObjects}">
+            <TextBlock Text="{Binding SelectedRow.Left}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" />
+            <TextBlock Grid.Column="2" Text="{Binding SelectedRow.Right}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" />
+        </Grid>
+        <Grid Grid.Row="5" ColumnDefinitions="*,126,*" ColumnSpacing="8" IsVisible="{Binding ShowObjects}">
+            <TextBlock Text="{Binding SelectedObject.Left}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" ToolTip.Tip="{Binding SelectedObject.Left}" />
+            <TextBlock Grid.Column="2" Text="{Binding SelectedObject.Right}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" ToolTip.Tip="{Binding SelectedObject.Right}" />
+        </Grid>
+        <Grid Grid.Row="6" RowDefinitions="*,Auto,2*">
+        <ListBox x:Name="ByteList" ItemsSource="{Binding ByteRows}" IsVisible="{Binding !ShowObjects}"
+                 Grid.RowSpan="{Binding ByteRowSpan}" Padding="0,4"
+                 ScrollViewer.HorizontalScrollBarVisibility="Auto">
+            <ListBox.Styles>
+                <Style Selector="ListBoxItem">
+                    <Setter Property="Padding" Value="6,0" />
+                    <Setter Property="MinHeight" Value="0" />
+                </Style>
+            </ListBox.Styles>
+            <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:ComparisonByteRow">
+                    <Grid ColumnDefinitions="*,126,*" ColumnSpacing="8">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <TextBlock Classes="hex muted" Text="{Binding LeftOffset}" />
+                            <ItemsControl ItemsSource="{Binding Cells}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:ComparisonByte">
+                                        <Button Classes="hex-byte left" Classes.changed="{Binding Changed}" Classes.highlighted="{Binding Left.IsHighlighted}"
+                                                Content="{Binding Left.Hex, FallbackValue=‒‒, TargetNullValue=‒‒}"
+                                                ToolTip.Tip="{Binding Left.Description}" AutomationProperties.Name="{Binding Left.Description}"
+                                                IsEnabled="{Binding Left}" Click="LeftByteClick" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">
+                            <TextBlock Classes="hex muted" Text="{Binding RightOffset}" />
+                            <ItemsControl ItemsSource="{Binding Cells}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:ComparisonByte">
+                                        <Button Classes="hex-byte right" Classes.changed="{Binding Changed}" Classes.highlighted="{Binding Right.IsHighlighted}"
+                                                Content="{Binding Right.Hex, FallbackValue=‒‒, TargetNullValue=‒‒}"
+                                                ToolTip.Tip="{Binding Right.Description}" AutomationProperties.Name="{Binding Right.Description}"
+                                                IsEnabled="{Binding Right}" Click="RightByteClick" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+        <GridSplitter Grid.Row="1" Height="6" ResizeDirection="Rows" Background="{StaticResource Border-Subtle}"
+                      IsVisible="{Binding ShowBoth}" />
+        <ListBox x:Name="FieldList" Grid.Row="{Binding FieldRow}" Grid.RowSpan="{Binding FieldRowSpan}"
+                 ItemsSource="{Binding Fields}" IsVisible="{Binding !ShowPacketBytes}"
+                 SelectedItem="{Binding SelectedField, Mode=TwoWay}" SelectionChanged="FieldSelectionChanged"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="packets:FieldDifference">
+                    <Grid ColumnDefinitions="*,156,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="3">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                            <TextBlock Text="{Binding LeftOffset}" Classes="hex muted" />
+                            <TextBlock Grid.Column="1" Text="{Binding Left, TargetNullValue=—}" Classes="comparison-text"
+                                       Classes.changed="{Binding Changed}" TextWrapping="Wrap" HorizontalAlignment="Left" />
+                        </Grid>
+                        <TextBlock Grid.Column="1" Text="{Binding Name}" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" />
+                        <Grid Grid.Column="2" ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                            <TextBlock Text="{Binding RightOffset}" Classes="hex muted" />
+                            <TextBlock Grid.Column="1" Text="{Binding Right, TargetNullValue=—}" Classes="comparison-text"
+                                       Classes.changed="{Binding Changed}" TextWrapping="Wrap" HorizontalAlignment="Left" />
+                        </Grid>
+                        <TextBlock Grid.Row="1" Grid.ColumnSpan="3" Text="{Binding Description}" IsVisible="{Binding HasDescription}"
+                                   Classes="muted" FontSize="{StaticResource FontSize-Caption}" TextWrapping="Wrap" />
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+        </Grid>
+    </Grid>
+</UserControl>

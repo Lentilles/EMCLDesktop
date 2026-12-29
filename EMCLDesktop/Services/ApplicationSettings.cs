@@ -9,8 +9,9 @@ public sealed class ApplicationSettings : ObservableObject
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EMCLDesktop", "settings.json"));
 
     private readonly string path;
-    private string textEncoding = "ASCII";
+    private SettingsData data = new("ASCII");
     private string? error;
+    internal string WorkspacePath => Path.Combine(Path.GetDirectoryName(path) ?? "", "workspace.json");
 
     public ApplicationSettings(string path)
     {
@@ -19,7 +20,8 @@ public sealed class ApplicationSettings : ObservableObject
         {
             if (!File.Exists(path)) return;
             var saved = JsonSerializer.Deserialize<SettingsData>(File.ReadAllText(path));
-            if (saved?.TextEncoding is { } encoding && TextEncodings.Contains(encoding)) textEncoding = encoding;
+            if (saved is not null)
+                data = saved with { TextEncoding = TextEncodings.Contains(saved.TextEncoding) ? saved.TextEncoding : "ASCII" };
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -31,33 +33,50 @@ public sealed class ApplicationSettings : ObservableObject
     public string? Error { get => error; private set => SetProperty(ref error, value); }
     public string TextEncoding
     {
-        get => textEncoding;
+        get => data.TextEncoding;
         set
         {
-            if (!TextEncodings.Contains(value) || value == textEncoding) return;
-            string? temp = null;
-            try
-            {
-                string? directory = Path.GetDirectoryName(path);
-                if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-                temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                File.WriteAllText(temp, JsonSerializer.Serialize(new SettingsData(value)));
-                File.Move(temp, path, true);
-                Error = null;
-                SetProperty(ref textEncoding, value);
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                Error = $"Не удалось сохранить настройки: {exception.Message}";
-                OnPropertyChanged(nameof(TextEncoding));
-            }
-            finally
-            {
-                if (temp is not null)
-                    try { File.Delete(temp); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-            }
+            if (TextEncodings.Contains(value)) Save(data with { TextEncoding = value });
         }
     }
 
-    private sealed record SettingsData(string? TextEncoding);
+    public bool RestoreTabs
+    {
+        get => data.RestoreTabs;
+        set => Save(data with { RestoreTabs = value });
+    }
+
+    public bool RestoreConnections
+    {
+        get => data.RestoreConnections;
+        set => Save(data with { RestoreConnections = value });
+    }
+
+    private void Save(SettingsData updated)
+    {
+        if (updated == data) return;
+        string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            string? directory = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+            File.WriteAllText(temp, JsonSerializer.Serialize(updated));
+            File.Move(temp, path, true);
+            data = updated;
+            Error = null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Error = $"Не удалось сохранить настройки: {exception.Message}";
+        }
+        finally
+        {
+            try { File.Delete(temp); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+        OnPropertyChanged(nameof(TextEncoding));
+        OnPropertyChanged(nameof(RestoreTabs));
+        OnPropertyChanged(nameof(RestoreConnections));
+    }
+
+    private sealed record SettingsData(string TextEncoding, bool RestoreTabs = false, bool RestoreConnections = false);
 }

@@ -39,6 +39,17 @@ public static class DesktopUpdates
             stream => SaveWorkspaceAsync(stream, sessions, selected));
     }
 
+    internal static Task ApplyWorkspaceAsync(IDesktopUpdates updater, ConnectionWorkspaceViewModel workspace, WorkspaceTabs tabs)
+    {
+        if (!ApplicationSettings.Default.RestoreTabs) return ApplyAsync(updater, workspace);
+        return ApplyAsync(updater, workspace.CaptureSessions(), WorkspaceRestoreMode, async stream =>
+        {
+            var snapshot = await WorkspaceSnapshot.CaptureAsync(workspace, tabs, keepTabs: true, updating: true);
+            await JsonSerializer.SerializeAsync(stream, snapshot);
+            return true;
+        });
+    }
+
     private static async Task ApplyAsync(IDesktopUpdates updater, MainViewModel[] sessions, string restoreMode,
         Func<Stream, Task<bool>> saveSnapshot)
     {
@@ -88,6 +99,31 @@ public static class DesktopUpdates
     {
         var snapshots = await JsonSerializer.DeserializeAsync<SessionSnapshot[]>(stream)
             ?? throw new InvalidDataException("Снимок подключений пуст.");
+        await RestoreLegacyAsync(snapshots, workspace);
+    }
+
+    internal static async Task RestoreWindowAsync(Stream stream, ConnectionWorkspaceViewModel workspace, WorkspaceTabs tabs)
+    {
+        using var document = await JsonDocument.ParseAsync(stream);
+        if (document.RootElement.ValueKind == JsonValueKind.Array)
+        {
+            var snapshots = document.RootElement.Deserialize<SessionSnapshot[]>()
+                ?? throw new InvalidDataException("Снимок подключений пуст.");
+            await RestoreLegacyAsync(snapshots, workspace);
+            var session = workspace.SelectedSession;
+            var tab = new WorkspaceTabState(Guid.NewGuid(), session.SelectedConfiguration ?? "Сессия 1",
+                session.IsConnected ? 0 : 3, session.ConnectionId);
+            tabs.RestoreTabs([tab], tab.Id);
+            return;
+        }
+
+        var snapshot = document.RootElement.Deserialize<WorkspaceSnapshot>()
+            ?? throw new InvalidDataException("Снимок рабочей области пуст.");
+        await snapshot.RestoreAsync(workspace, tabs, keepTabs: true);
+    }
+
+    private static async Task RestoreLegacyAsync(SessionSnapshot[] snapshots, ConnectionWorkspaceViewModel workspace)
+    {
         bool first = true;
         int failures = 0;
         foreach (var snapshot in snapshots.OrderBy(snapshot => snapshot.IsSelected))

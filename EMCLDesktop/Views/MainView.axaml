@@ -23,10 +23,12 @@
     </UserControl.Styles>
 
     <Grid>
-    <Grid x:Name="Workspace" ColumnDefinitions="56,*" RowDefinitions="*,Auto" Background="{StaticResource Background-1}">
+    <Grid x:Name="Workspace" RowDefinitions="Auto,*">
+        <controls:WorkspaceTabStrip x:Name="TabStrip" DataContext="{Binding #MainContentView.Workspaces}" />
+    <Grid Grid.Row="1" ColumnDefinitions="176,*" RowDefinitions="*,Auto" Background="{StaticResource Background-1}">
         <Border Grid.RowSpan="2" Background="{StaticResource Background-4}" BorderBrush="{StaticResource Border-Default}" BorderThickness="{StaticResource BorderWidth-Right}">
             <Grid RowDefinitions="Auto,Auto,*,Auto,Auto">
-                <StackPanel>
+                <UniformGrid Columns="4" Rows="1">
                     <Button Classes="navigation sidebar-icon" Classes.selected="{Binding IsObjectsTab}" Tag="0" Click="NavigateClick"
                             ToolTip.Tip="Объекты" ToolTip.Placement="Right" AutomationProperties.Name="Объекты">
                         <Path Data="M 1,1 H 9 V 9 H 1 Z M 15,1 H 23 V 9 H 15 Z M 1,15 H 9 V 23 H 1 Z M 15,15 H 23 V 23 H 15 Z" />
@@ -39,7 +41,11 @@
                             ToolTip.Tip="Трассировка" ToolTip.Placement="Right" AutomationProperties.Name="Трассировка">
                         <Path Data="M 1,13 H 6 L 10,3 L 14,23 L 18,13 H 24" />
                     </Button>
-                </StackPanel>
+                    <Button Classes="navigation sidebar-icon" Classes.selected="{Binding IsComparisonTab}" Tag="5" Click="NavigateClick"
+                            ToolTip.Tip="Сравнить DLMS-логи" AutomationProperties.Name="Сравнить DLMS-логи">
+                        <Path Data="M 2,3 H 10 V 21 H 2 Z M 14,3 H 22 V 21 H 14 Z M 4,8 H 8 M 16,8 H 20 M 4,13 H 8 M 16,16 H 20" />
+                    </Button>
+                </UniformGrid>
                 <Border Grid.Row="1" Height="1" Margin="8,8" Background="{StaticResource Border-Subtle}" />
                 <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled"
                               VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Активные подключения">
@@ -49,20 +55,26 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:ActiveConnectionViewModel">
-                                <Button Classes="navigation connection-tile" Classes.selected="{Binding IsSelected}"
+                                <Button Classes="navigation" Classes.selected="{Binding IsSelected}"
+                                        HorizontalContentAlignment="Stretch" Height="56" Padding="9,5"
                                         Click="SelectConnectionClick" ToolTip.Tip="{Binding Description}" ToolTip.Placement="Right"
                                         AutomationProperties.Name="{Binding Description}">
                                     <Button.ContextMenu>
                                         <ContextMenu>
-                                            <MenuItem Header="Закрыть" Click="CloseConnectionClick" />
+                                            <MenuItem Header="Отключить счётчик" Click="CloseConnectionClick" />
                                         </ContextMenu>
                                     </Button.ContextMenu>
-                                    <Grid RowDefinitions="Auto,4">
-                                        <TextBlock Text="{Binding Initials}" />
-                                        <Ellipse Grid.Row="1" Width="4" Height="4" HorizontalAlignment="Center"
-                                                 Fill="{Binding $parent[Button].Foreground}" IsVisible="{Binding IsConnecting}" />
-                                        <Ellipse Grid.Row="1" Width="4" Height="4" HorizontalAlignment="Center"
-                                                 Fill="{StaticResource Danger}" IsVisible="{Binding HasConnectionError}" />
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                                        <Grid Width="7" Height="7" VerticalAlignment="Center">
+                                            <Ellipse Fill="{StaticResource Accent}" IsVisible="{Binding Session.IsConnected}" />
+                                            <Ellipse Fill="{StaticResource Text-Muted}" IsVisible="{Binding IsConnecting}" />
+                                            <Ellipse Fill="{StaticResource Danger}" IsVisible="{Binding HasConnectionError}" />
+                                        </Grid>
+                                        <StackPanel Grid.Column="1" Spacing="2">
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Subtitle}" FontSize="{StaticResource FontSize-Caption}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
                                     </Grid>
                                 </Button>
                             </DataTemplate>
@@ -71,10 +83,11 @@
                 </ScrollViewer>
                 <Border Grid.Row="3" Height="1" Margin="8,8" Background="{StaticResource Border-Subtle}" />
                 <StackPanel Grid.Row="4">
-                    <Button Classes="navigation sidebar-icon" Click="NewConnectionClick"
-                            ToolTip.Tip="Новое подключение" ToolTip.Placement="Right" AutomationProperties.Name="Новое подключение">
-                        <Path Data="M 12,3 V 21 M 3,12 H 21" />
+                    <Button Classes="secondary" Margin="8,0,8,8" HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Center" Padding="4,8" Click="NewConnectionClick"
+                            Content="Подключить счётчик" FontSize="{StaticResource FontSize-Label}">
                     </Button>
+                    <UniformGrid Columns="4" Rows="1">
                     <Button Classes="navigation sidebar-icon" Classes.selected="{Binding IsConnectionSettingsTab}" Tag="3" Click="NavigateClick"
                             ToolTip.Tip="Параметры подключения" ToolTip.Placement="Right" AutomationProperties.Name="Параметры подключения">
                         <Path Data="M 1,5 H 6 M 10,5 H 23 M 1,12 H 14 M 18,12 H 23 M 1,19 H 4 M 8,19 H 23 M 6,2 H 10 V 8 H 6 Z M 14,9 H 18 V 15 H 14 Z M 4,16 H 8 V 22 H 4 Z" />
@@ -109,6 +122,7 @@
                                   Data="M 8,1 V 7 M 16,1 V 7 M 5,7 H 19 V 11 A 7,7 0 0 1 5,11 Z M 12,18 V 23" />
                         </Viewbox>
                     </Button>
+                    </UniformGrid>
                 </StackPanel>
             </Grid>
         </Border>
@@ -519,8 +533,48 @@
                     </Grid>
                 </Border>
             </Grid>
-            <Grid IsVisible="{Binding IsInspectorTab}">
-                <views:PacketInspectorView DataContext="{Binding Inspector}" />
+            <Grid IsVisible="{Binding IsNewTab}">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10" Width="300">
+                    <TextBlock Text="Новая вкладка" Classes="section-title" Margin="0,0,0,6" />
+                    <ComboBox PlaceholderText="Объекты счётчика" HorizontalAlignment="Stretch"
+                              ItemsSource="{Binding #MainContentView.Connections.ConnectedMeters}"
+                              IsVisible="{Binding #MainContentView.Connections.ConnectedMeters.Count}"
+                              SelectionChanged="ChooseMeterChanged">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ActiveConnectionViewModel">
+                                <TextBlock Text="{Binding Description}" TextTrimming="CharacterEllipsis" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <Button Classes="secondary" Content="Инспектор пакетов" Tag="1" Click="NavigateClick" HorizontalAlignment="Stretch" />
+                    <Button Classes="secondary" Content="Сравнить DLMS-логи" Tag="5" Click="NavigateClick" HorizontalAlignment="Stretch" />
+                    <Button Classes="secondary" Content="Подключить счётчик" Click="NewConnectionClick" HorizontalAlignment="Stretch" />
+                </StackPanel>
+            </Grid>
+            <Grid IsVisible="{Binding IsComparisonTab}">
+                <views:LogComparisonView DataContext="{Binding #MainContentView.Workspaces.SelectedTab.Comparison}" />
+            </Grid>
+            <Grid IsVisible="{Binding IsInspectorTab}" RowDefinitions="Auto,*">
+                <Border Background="{StaticResource Background-2}" BorderBrush="{StaticResource Border-Default}"
+                        BorderThickness="{StaticResource BorderWidth-Bottom}" Padding="16,10">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                        <ComboBox x:Name="InspectorSource" HorizontalAlignment="Left" Width="268" Height="34"
+                                  VerticalContentAlignment="Center" Padding="10,0"
+                                  PlaceholderText="Выберите счётчик" AutomationProperties.Name="Источник пакетов"
+                                  ItemsSource="{Binding #MainContentView.Connections.ConnectedMeters}"
+                                  SelectedItem="{Binding ActiveConnection, Mode=OneWay}" SelectionChanged="InspectorSourceChanged">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ActiveConnectionViewModel">
+                                    <TextBlock Text="{Binding Description}" TextTrimming="CharacterEllipsis" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <Button Grid.Column="1" Content="Новый инспектор" Classes="secondary" Click="NewInspectorClick"
+                                Height="34" Padding="12,0" VerticalContentAlignment="Center"
+                                ToolTip.Tip="Открыть инспектор в новой вкладке" />
+                    </Grid>
+                </Border>
+                <views:PacketInspectorView Grid.Row="1" DataContext="{Binding #MainContentView.Workspaces.SelectedTab.Inspector}" />
             </Grid>
             <Grid IsVisible="{Binding IsTraceTab}" ColumnDefinitions="300,*">
                 <Border Classes="workspace-sidebar">
@@ -552,7 +606,7 @@
                     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Spacing="{StaticResource Space-16}">
                         <TextBlock Text="Параметры подключения" Classes="section-title" TextWrapping="Wrap" />
-                        <TextBlock Text="Для подключения к другому счётчику нажмите «+» или выберите его шаблон."
+                        <TextBlock Text="Для подключения к другому счётчику выберите «Подключить счётчик» или его шаблон."
                                    Classes="muted" FontSize="{StaticResource FontSize-Label}" TextWrapping="Wrap">
                             <TextBlock.IsVisible>
                                 <MultiBinding Converter="{x:Static converters:BoolConverters.Or}">
@@ -685,6 +739,7 @@
                                 Padding="{StaticResource Padding-20}">
                             <StackPanel Spacing="{StaticResource Space-8}" HorizontalAlignment="Left" MaxWidth="500">
                                 <TextBlock Text="Общие" Classes="section-title" />
+                                <views:WorkspaceRestoreSettingsView />
                                 <TextBlock Text="Кодировка текста по умолчанию" />
                                 <ComboBox ItemsSource="{Binding ApplicationSettings.TextEncodings}"
                                           SelectedItem="{Binding ApplicationSettings.TextEncoding, Mode=TwoWay}"
@@ -696,10 +751,10 @@
                         </Border>
                         <Border x:Name="PacketInspectorSettingsSection" Background="{StaticResource Background-1}"
                                 BorderBrush="{StaticResource Border-Subtle}" BorderThickness="{StaticResource BorderWidth-Bottom}"
-                                Padding="{StaticResource Padding-20}" DataContext="{Binding Inspector}" x:DataType="vm:PacketInspectorViewModel">
+                                Padding="{StaticResource Padding-20}" DataContext="{Binding #MainContentView.Workspaces.SelectedTab.Inspector}" x:DataType="vm:PacketInspectorViewModel">
                             <StackPanel Spacing="{StaticResource Space-8}" HorizontalAlignment="Left" MaxWidth="500">
                                 <TextBlock Text="Анализатор пакетов" Classes="section-title" />
-                                <TextBlock Text="Настройки выбранного подключения" Classes="muted" FontSize="{StaticResource FontSize-Label}" />
+                                <TextBlock Text="Настройки текущей вкладки" Classes="muted" FontSize="{StaticResource FontSize-Label}" />
                                 <TextBlock Text="Пакетов в списке" />
                                 <ComboBox ItemsSource="{Binding PacketLimitOptions}" SelectedItem="{Binding PacketLimit}"
                                           HorizontalAlignment="Stretch"
@@ -739,7 +794,17 @@
         <Border Grid.Column="1" Grid.Row="1" Padding="{StaticResource Padding-16-6}" Background="{StaticResource Background-1}"
                 BorderBrush="{StaticResource Border-Default}" BorderThickness="{StaticResource BorderWidth-Top}">
             <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{StaticResource Space-12}">
-                <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Foreground="{StaticResource Text-Muted}" FontSize="{StaticResource FontSize-Caption}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Foreground="{StaticResource Text-Muted}"
+                           FontSize="{StaticResource FontSize-Caption}" VerticalAlignment="Center">
+                    <TextBlock.IsVisible>
+                        <MultiBinding Converter="{x:Static converters:BoolConverters.Or}">
+                            <Binding Path="!IsInspectorTab" />
+                            <Binding Path="IsConnected" />
+                            <Binding Path="IsBusy" />
+                            <Binding Path="HasStatusError" />
+                        </MultiBinding>
+                    </TextBlock.IsVisible>
+                </TextBlock>
                 <Button Grid.Column="1" Classes="secondary" Content="Копировать" IsVisible="{Binding HasStatusError}"
                         ToolTip.Tip="Копировать текст ошибки" Padding="{StaticResource Padding-8-3}" FontSize="{StaticResource FontSize-Caption}" VerticalAlignment="Center" Click="CopyStatusClick" />
                 <Button Grid.Column="2" Click="AboutClick" Width="12" Height="12" MinWidth="0" MinHeight="0"
@@ -768,6 +833,7 @@
             </Grid>
         </Border>
 
+    </Grid>
     </Grid>
         <Border x:Name="DialogOverlay" IsVisible="False" Background="{StaticResource Overlay}"
                 Padding="{StaticResource Padding-16}" KeyDown="DialogKeyDown" KeyboardNavigation.TabNavigation="Cycle">

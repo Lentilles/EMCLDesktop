@@ -16,7 +16,12 @@ public partial class MainViewModel
 
     partial void OnIsTemplateEditorOpenChanged(bool value) => OnPropertyChanged(nameof(CanDeleteTemplate));
     partial void OnIsNewTemplateChanged(bool value) => OnPropertyChanged(nameof(CanDeleteTemplate));
-    partial void OnSelectedConfigurationChanged(string? value) => OnPropertyChanged(nameof(CanDeleteTemplate));
+    partial void OnSelectedConfigurationChanged(string? value)
+    {
+        OnPropertyChanged(nameof(CanDeleteTemplate));
+        if (value is null) ActiveConnection?.DetachTemplate();
+        else ActiveConnection?.RenameTemplate(value);
+    }
 
     private void RefreshSavedConfigurations()
     {
@@ -108,7 +113,6 @@ public partial class MainViewModel
         ConfigurationName = "";
         savedTemplateState = null;
         HasUnsavedTemplateChanges = false;
-        ActiveConnection?.DetachTemplate();
     }
 
     public async Task<byte[]> ExportTemplatesAsync(IEnumerable<string> names) =>
@@ -119,10 +123,6 @@ public partial class MainViewModel
         try
         {
             var (imported, skipped) = await ConfigurationLibrary.Default.ImportAsync(bundle);
-            SelectedConfiguration = null;
-            IsTemplateEditorOpen = false;
-            savedTemplateState = null;
-            HasUnsavedTemplateChanges = false;
             RefreshSavedConfigurations();
             Status = $"Импортировано шаблонов: {imported}. Пропущено уже существующих: {skipped}.";
         }

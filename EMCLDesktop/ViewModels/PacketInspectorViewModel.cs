@@ -84,8 +84,9 @@ public sealed record RelatedPacketViewModel(long Id, string Title);
 public sealed partial class PacketInspectorViewModel : ObservableObject, IDisposable
 {
     private const int BytesPerPage = 256;
+    private int bytesPerRow = 16;
     private const int CaptureBatchSize = 512;
-    private readonly DiagnosticTrace trace;
+    private DiagnosticTrace trace;
     private PacketAnalyzer liveAnalyzer = new(5_000);
     private readonly Dictionary<long, PacketItemViewModel> livePacketIndex = [];
     private readonly PacketCollection livePackets = [];
@@ -96,9 +97,7 @@ public sealed partial class PacketInspectorViewModel : ObservableObject, IDispos
     private readonly CancellationTokenSource shutdown = new();
     private readonly CancellationToken stopToken;
     private readonly Dictionary<int, (long Id, InspectionField? Field, int Page)> selections = [];
-    private IReadOnlyList<InspectorFieldViewModel> flatFields = [];
-    private IReadOnlyList<InspectionRange> errorRanges = [];
-    private InspectorFieldViewModel?[] byteOwners = [];
+    private PacketStructure structure = new(null);
     private InspectorFieldViewModel? hoveredField;
     private int dirty = 1, refreshing, liveSession = -1, bytePage, textVersion;
     private long lastCapture;
@@ -114,7 +113,7 @@ public sealed partial class PacketInspectorViewModel : ObservableObject, IDispos
     [ObservableProperty] public partial string DecryptionClientTitle { get; set; } = "";
     [ObservableProperty] public partial string DecryptionServerTitle { get; set; } = "";
     [ObservableProperty] public partial string DecryptionStatus { get; set; } = "";
-    private string textStatus = "Вставьте лог с HEX-пакетами и нажмите «Разобрать».";
+    private string textStatus = "";
     private string lastSearchText = "";
 
     public IReadOnlyList<int> PacketLimitOptions { get; } = [500, 2_000, 5_000, 10_000, 50_000];
@@ -140,6 +139,7 @@ public sealed partial class PacketInspectorViewModel : ObservableObject, IDispos
     public bool IsLive => SourceIndex == 0;
     public bool IsText => SourceIndex == 1;
     public bool HasPacket => SelectedPacket is not null;
+    public bool HasMultipleBytePages => SelectedPacket?.Packet.Bytes.Length > BytesPerPage;
     public bool HasPackets => Packets.Count > 0;
     public string PacketTitle => SelectedPacket?.Summary ?? "Выберите пакет";
     public string PacketOrigin => SelectedPacket?.Packet.Origin ?? "";
@@ -171,6 +171,41 @@ public sealed partial class PacketInspectorViewModel : ObservableObject, IDispos
     }
 
     private void OnTraceChanged() => Interlocked.Exchange(ref dirty, 1);
+
+    internal void ChangeTrace(DiagnosticTrace source)
+    {
+        if (disposed || ReferenceEquals(trace, source)) return;
+        trace.Changed -= OnTraceChanged;
+        trace = source;
+        trace.Changed += OnTraceChanged;
+        ResetLivePackets(0);
+    }
+
+    [RelayCommand]
+    private void ClearLivePackets() => ResetLivePackets(trace.LastCaptureId);
+
+    private void ResetLivePackets(long afterId)
+    {
+        // Invalidate a pending decode before switching the source or clearing this view.
+        securityVersion++;
+        lastCapture = afterId;
+        liveSession = -1;
+        liveFaulted = false;
+        liveStatus = "";
+        livePackets.Clear();
+        livePacketIndex.Clear();
+        liveAssemblyLayout = PacketAssemblyLayout.Empty;
+        selections.Remove(0);
+        if (IsLive)
+        {
+            SelectedPacket = null;
+            AnalysisStatus = "";
+            OnPropertyChanged(nameof(HasPackets));
+            OnPropertyChanged(nameof(AssemblyLayout));
+        }
+        Interlocked.Exchange(ref dirty, 1);
+        if (IsLive && IsActive) _ = RefreshLiveAsync();
+    }
     private async void OnTimerTick(object? sender, EventArgs args) => await RefreshLiveAsync();
 
     partial void OnIsActiveChanged(bool value)
@@ -359,23 +394,24 @@ public sealed partial class PacketInspectorViewModel : ObservableObject, IDispos
             if (liveFaulted) return;
             int packetLimit = PacketLimit;
             var previousAssemblyLayout = liveAssemblyLayout;
+            var analyzer = liveAnalyzer;
             var update = await Task.Run(() =>
             {
-                liveAnalyzer.SetPacketLimit(packetLimit);
+                analyzer.SetPacketLimit(packetLimit);
                 foreach (var capture in captures.Where(c => c.SessionId == session))
                 {
                     stopToken.ThrowIfCancellationRequested();
-                    liveAnalyzer.Feed(new(capture.Bytes.ToArray(), capture.Direction, capture.Framing,
+                    analyzer.Feed(new(capture.Bytes.ToArray(), capture.Direction, capture.Framing,
                         capture.Timestamp.ToString("HH:mm:ss.fff"),
                         $"Подключение {capture.SessionId} · {capture.Transport} · фрагмент {capture.Id}",
                         $"{capture.Timestamp:yyyy-MM-dd HH:mm:ss.fff} {capture.Transport} {capture.Direction}: {Convert.ToHexString(capture.Bytes.Span)}",
                         capture.SessionId));
                 }
-                long firstId = liveAnalyzer.FirstPacketId;
-                var changed = liveAnalyzer.TakeChanges();
+                long firstId = analyzer.FirstPacketId;
+                var changed = analyzer.TakeChanges();
                 var layout = reset || previousAssemblyLayout.HasExpiredSources(firstId) ||
                              changed.Any(packet => packet.AssemblySourcePacketIds.Count > 0)
-                    ? PacketAssemblyLayout.Create(liveAnalyzer.Snapshot())
+                    ? PacketAssemblyLayout.Create(analyzer.Snapshot())
                     : previousAssemblyLayout;
                 return (FirstId: firstId, Changed: changed, AssemblyLayout: layout);
             }, stopToken);
@@ -459,47 +495,17 @@ public sealed partial class PacketInspectorViewModel : ObservableObject, IDispos
         var previous = SelectedField?.Field;
         hoveredField = null;
         Fields.Clear(); RelatedPackets.Clear();
+        structure = new(SelectedPacket?.Packet);
+        foreach (var field in structure.Roots) Fields.Add(field);
         if (SelectedPacket is { } selected)
         {
-            InspectionField? assemblySources = null;
-            foreach (var field in selected.Packet.Fields)
-            {
-                if (field.Name == InspectedPacket.AssemblySourcesFieldName) assemblySources = field;
-                else Fields.Add(new(field));
-            }
-            // Correlated OBIS and scaled values may not be present in the response's own wire fields.
-            // Keep that information in the structure without inventing byte ranges for request metadata.
-            var wireFields = Fields.SelectMany(f => f.Flatten()).ToArray();
-            var context = new List<InspectionField>();
-            if (selected.Packet.Target is { } target && !wireFields.Any(f => f.Field.Name == "OBIS / logical name"))
-                context.Add(new("OBIS из запроса", target.Description, [], []));
-            if (selected.Packet.DataValue is { } value && selected.Packet.ValueText != DlmsDisplay.Value(value))
-            {
-                var encodedValue = wireFields.FirstOrDefault(f => f.Field.Name is "Полученное значение" or "Собранное значение");
-                context.Add(new("Значение с scaler/unit", selected.Packet.ValueText, encodedValue?.Field.Ranges ?? [], []));
-            }
-            if (context.Count > 0) Fields.Add(new(new("Контекст обмена", "", [], context)) { IsExpanded = true });
-            if (!string.IsNullOrEmpty(selected.Packet.Diagnostic))
-                Fields.Add(new(new("Диагностика", selected.Packet.Diagnostic, [], [])));
-            if (assemblySources is not null)
-                Fields.Add(new(assemblySources) { IsExpanded = false });
             var availablePacketIds = selected.Packet.RelatedPacketIds.Count > 0
                 ? Packets.Select(packet => packet.Packet.Id).ToHashSet() : null;
             foreach (long id in selected.Packet.RelatedPacketIds)
                 if (availablePacketIds!.Contains(id))
                     RelatedPackets.Add(new(id, $"Перейти к № {id}"));
         }
-        flatFields = Fields.SelectMany(f => f.Flatten()).ToArray();
-        errorRanges = flatFields.Where(field => field.IsError).SelectMany(field => field.Field.Ranges).ToArray();
-        byteOwners = new InspectorFieldViewModel?[SelectedPacket?.Packet.Bytes.Length ?? 0];
-        // Prefer the most specific protocol field, using the source frame for unparsed bytes.
-        foreach (var field in flatFields)
-        {
-            foreach (var range in field.Field.Ranges)
-                for (int offset = Math.Max(0, range.Offset); offset < Math.Min(byteOwners.Length, range.Offset + range.Length); offset++)
-                    if (byteOwners[offset] is not { } owner || !field.IsAssemblySource && field.ByteCount <= owner.ByteCount)
-                        byteOwners[offset] = field;
-        }
+        var flatFields = structure.Fields;
         SelectedField = previous is null ? null : FindField(previous);
         SelectedField ??= Fields.FirstOrDefault(f => f.Field.Name == InspectionField.AssociationObjectsName) ??
                           flatFields.FirstOrDefault(f => f.Field.Name == "OBIS / logical name") ??
@@ -509,7 +515,7 @@ public sealed partial class PacketInspectorViewModel : ObservableObject, IDispos
         UpdateHighlight();
     }
 
-    private InspectorFieldViewModel? FindField(InspectionField model) => flatFields.FirstOrDefault(f =>
+    private InspectorFieldViewModel? FindField(InspectionField model) => structure.Fields.FirstOrDefault(f =>
         f.Field.Name == model.Name && f.Field.Ranges.SequenceEqual(model.Ranges));
 
     partial void OnSelectedFieldChanged(InspectorFieldViewModel? value)
@@ -553,24 +559,19 @@ public sealed partial class PacketInspectorViewModel : ObservableObject, IDispos
     private void UpdateHighlight()
     {
         var active = ActiveField?.Field;
-        foreach (var field in flatFields)
+        foreach (var field in structure.Fields)
             field.IsHighlighted = active is not null && field.Field.Ranges.Count > 0 && field.Field.Ranges.SequenceEqual(active.Ranges);
-        foreach (var row in ByteRows)
-        {
-            for (var i = 0; i < row.Bytes.Count; i++)
-            {
-                var value = row.Bytes[i];
-                value.IsHighlighted = active?.Contains(value.Offset) == true;
-                var previousHighlighted = i > 0 && active?.Contains(row.Bytes[i - 1].Offset) == true;
-                var nextHighlighted = i + 1 < row.Bytes.Count && active?.Contains(row.Bytes[i + 1].Offset) == true;
-                value.ByteBorderThickness = value.IsHighlighted
-                    ? new Thickness(previousHighlighted ? 0 : 1, 1, nextHighlighted ? 0 : 1, 1)
-                    : new Thickness(1);
-            }
-        }
+        foreach (var row in ByteRows) PacketStructure.Highlight(row.Bytes, active);
         OnPropertyChanged(nameof(ActiveField)); OnPropertyChanged(nameof(FieldName));
         OnPropertyChanged(nameof(FieldValue)); OnPropertyChanged(nameof(FieldRanges));
         OnPropertyChanged(nameof(ByteHighlightText));
+    }
+
+    internal void SetBytesPerRow(int count)
+    {
+        if (count == bytesPerRow) return;
+        bytesPerRow = count;
+        BuildBytePage();
     }
 
     private void BuildBytePage()
@@ -580,15 +581,15 @@ public sealed partial class PacketInspectorViewModel : ObservableObject, IDispos
         {
             bytePage = Math.Clamp(bytePage, 0, Math.Max(0, (selected.Packet.Bytes.Length - 1) / BytesPerPage));
             int end = Math.Min(selected.Packet.Bytes.Length, (bytePage + 1) * BytesPerPage);
-            for (int offset = bytePage * BytesPerPage; offset < end; offset += 16)
+            for (int offset = bytePage * BytesPerPage; offset < end; offset += bytesPerRow)
             {
-                var values = Enumerable.Range(offset, Math.Min(16, end - offset))
-                    .Select(i => new InspectorByteViewModel(i, selected.Packet.Bytes[i], byteOwners[i],
-                        errorRanges.Any(range => range.Contains(i)))).ToArray();
+                var values = Enumerable.Range(offset, Math.Min(bytesPerRow, end - offset))
+                    .Select(structure.ByteAt).ToArray();
                 ByteRows.Add(new($"{offset:X6}", values));
             }
         }
         OnPropertyChanged(nameof(BytePageText)); OnPropertyChanged(nameof(CanPreviousPage)); OnPropertyChanged(nameof(CanNextPage));
+        OnPropertyChanged(nameof(HasMultipleBytePages));
         UpdateHighlight();
     }
 

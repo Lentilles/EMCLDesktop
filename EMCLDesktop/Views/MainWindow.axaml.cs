@@ -15,6 +15,7 @@ public partial class MainWindow : Window
     private bool cleanupStarted;
     private bool updateNoticeDismissed;
     private bool updateInProgress;
+    private bool restartingForUpdate;
 
     public MainWindow()
     {
@@ -53,7 +54,8 @@ public partial class MainWindow : Window
         MainContent.IsEnabled = false;
         try
         {
-            await DesktopUpdates.ApplyAsync(DesktopUpdates.Current, workspace);
+            await DesktopUpdates.ApplyWorkspaceAsync(DesktopUpdates.Current, workspace, MainContent.Workspaces);
+            restartingForUpdate = true;
         }
         catch (OperationCanceledException)
         {
@@ -73,6 +75,25 @@ public partial class MainWindow : Window
         Close();
     }
 
+    internal async Task RestoreOnStartupAsync()
+    {
+        updateInProgress = true;
+        MainContent.IsEnabled = false;
+        try
+        {
+            await WorkspaceSnapshot.RestoreOnStartupAsync(ApplicationSettings.Default, MainContent.Connections, MainContent.Workspaces);
+        }
+        catch (Exception error)
+        {
+            MainContent.Connections.SelectedSession.ReportError($"Не удалось восстановить рабочую область: {error.Message}");
+        }
+        finally
+        {
+            updateInProgress = false;
+            MainContent.IsEnabled = true;
+        }
+    }
+
     public async Task RestoreAfterUpdateAsync(string path, string state)
     {
         var workspace = MainContent.Connections;
@@ -87,7 +108,7 @@ public partial class MainWindow : Window
             await using (var stream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.None))
             {
                 if (state == DesktopUpdates.WorkspaceRestoreMode)
-                    await DesktopUpdates.RestoreWorkspaceAsync(stream, workspace);
+                    await DesktopUpdates.RestoreWindowAsync(stream, workspace, MainContent.Workspaces);
                 else if (await workspace.SelectedSession.LoadConfigurationAsync(stream) && state == "connected")
                     await workspace.SelectedSession.ReconnectAfterUpdateAsync();
             }
@@ -118,8 +139,20 @@ public partial class MainWindow : Window
 
     private async Task CloseAfterCleanupAsync(ConnectionWorkspaceViewModel workspace)
     {
+        if (!restartingForUpdate)
+        {
+            try
+            {
+                await WorkspaceSnapshot.SaveOnExitAsync(ApplicationSettings.Default, workspace, MainContent.Workspaces);
+            }
+            catch (Exception error)
+            {
+                System.Diagnostics.Trace.WriteLine($"Workspace save failed: {error.GetType().Name}");
+            }
+        }
         try
         {
+            MainContent.Workspaces.Dispose();
             await workspace.DisposeAsync();
         }
         catch (System.Exception)

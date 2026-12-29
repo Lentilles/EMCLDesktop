@@ -60,6 +60,10 @@
         <Setter Property="Opacity" Value="0.55" />
         <Setter Property="Cursor" Value="Arrow" />
     </Style>
+    <Style Selector="Button.sidebar-icon:disabled /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
     <Style Selector="Button.object-row">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="{StaticResource BorderWidth-None}" />

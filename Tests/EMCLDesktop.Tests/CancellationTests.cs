@@ -133,6 +133,137 @@ public class CancellationTests
     }
 
     [Fact]
+    public async Task WorkspaceTabs_SharedMeterKeepsIndependentObjectsAndReadAfterClosingBothTabs()
+    {
+        await using var workspace = new ConnectionWorkspaceViewModel();
+        using var tabs = new WorkspaceTabs(workspace);
+        var (meter, channel) = await CreateConnectedViewModelAsync("attribute", workspace.SelectedSession);
+        var connection = Assert.Single(workspace.ActiveConnections);
+        tabs.OpenMeter(connection);
+        var first = tabs.SelectedTab!;
+        tabs.Rename(first, "Показания");
+        var original = Assert.Single(meter.Objects);
+        var other = new MeterObjectViewModel(LogicalName.Parse("1.0.99.2.0.255"), 7, 1, "Profile Generic");
+        meter.Objects.Add(other);
+        var attribute = original.Attributes.Single(item => item.Index == 4);
+        var reading = meter.ReadAttributeAsync(attribute);
+        await channel.Waiting.Task.WaitAsync(Deadline);
+
+        tabs.NewTab();
+        var second = tabs.SelectedTab!;
+        Assert.Equal(0, second.Section);
+        Assert.Equal(first.State.MeterId, second.State.MeterId);
+        meter.SelectedObject = other;
+        tabs.Select(first);
+        Assert.Same(original, meter.SelectedObject);
+        tabs.Close(first);
+        Assert.Same(other, meter.SelectedObject);
+        tabs.Close(second);
+        Assert.False(channel.Disposed);
+        Assert.Same(connection, Assert.Single(workspace.ActiveConnections));
+        channel.CompleteRead(DlmsValue.Number(DlmsType.UInt32, 123));
+        await reading.WaitAsync(Deadline);
+        tabs.OpenMeter(connection);
+        Assert.Same(meter, workspace.SelectedSession);
+        Assert.Equal(123UL, attribute.LastReadValue!.AsUInt64());
+        Assert.Equal(1, channel.Gets);
+    }
+
+    [Fact]
+    public async Task WorkspaceTabs_InspectorAndComparisonRemainLocalToEachTab()
+    {
+        await using var workspace = new ConnectionWorkspaceViewModel();
+        using var tabs = new WorkspaceTabs(workspace);
+        var (meter, _) = await CreateConnectedViewModelAsync("idle", workspace.SelectedSession);
+        var connection = Assert.Single(workspace.ActiveConnections);
+        tabs.OpenMeter(connection);
+        tabs.Navigate(1);
+        var first = tabs.SelectedTab!;
+        first.Inspector.InputText = "RX: C4 01 C1 00 12 08 FD";
+        tabs.NewInspector();
+        var second = tabs.SelectedTab!;
+        Assert.NotSame(first.Inspector, second.Inspector);
+        Assert.Empty(second.Inspector.InputText);
+        Assert.False(first.Inspector.IsActive);
+        Assert.True(second.Inspector.IsActive);
+        tabs.Navigate(5);
+        second.Comparison.LeftText = "TX: C0 01 C1";
+        tabs.OpenMeter(connection);
+        Assert.Same(second, tabs.SelectedTab);
+        Assert.Equal(0, second.Section);
+        tabs.Navigate(5);
+        Assert.Equal("TX: C0 01 C1", second.Comparison.LeftText);
+        tabs.Close(second);
+        Assert.True(first.Inspector.IsActive);
+        Assert.Equal("RX: C4 01 C1 00 12 08 FD", first.Inspector.InputText);
+        Assert.True(meter.IsConnected);
+    }
+
+    [Fact]
+    public async Task ReleasingLastTabDuringRead_KeepsChannelAndOriginalReadTarget()
+    {
+        await using var workspace = new ConnectionWorkspaceViewModel();
+        var (meter, channel) = await CreateConnectedViewModelAsync("attribute", workspace.SelectedSession);
+        var original = Assert.Single(meter.Objects);
+        var attribute = original.Attributes.Single(item => item.Index == 4);
+        var other = new MeterObjectViewModel(LogicalName.Parse("1.0.99.2.0.255"), 7, 1, "Profile Generic");
+        meter.Objects.Add(other);
+        var reading = meter.ReadAttributeAsync(attribute);
+        await channel.Waiting.Task.WaitAsync(Deadline);
+
+        meter.SelectedObject = other;
+        workspace.ActivateSession(workspace.CreateDraft());
+        workspace.ReleaseDraft(meter);
+        Assert.False(channel.Disposed);
+        Assert.Same(meter, Assert.Single(workspace.ActiveConnections).Session);
+        Assert.Same(meter, workspace.FindSession(meter.ConnectionId));
+
+        channel.CompleteRead(DlmsValue.Number(DlmsType.UInt32, 123));
+        await reading.WaitAsync(Deadline);
+        workspace.ActivateSession(meter);
+        Assert.Same(other, meter.SelectedObject);
+        Assert.Equal(123UL, attribute.LastReadValue!.AsUInt64());
+        Assert.Equal(1, channel.Gets);
+        Assert.True(meter.IsConnected);
+    }
+
+    [Fact]
+    public async Task DisconnectFromSidebar_KeepsSessionAvailableToTabs()
+    {
+        await using var workspace = new ConnectionWorkspaceViewModel();
+        var (meter, channel) = await CreateConnectedViewModelAsync("idle", workspace.SelectedSession);
+        var original = meter.SelectedObject;
+        workspace.ActivateSession(workspace.CreateDraft());
+        await workspace.CloseConnectionAsync(Assert.Single(workspace.ActiveConnections)).WaitAsync(Deadline);
+
+        Assert.Empty(workspace.ActiveConnections);
+        Assert.True(channel.Disposed);
+        Assert.False(meter.IsConnected);
+        Assert.Same(meter, workspace.FindSession(meter.ConnectionId));
+        workspace.ActivateSession(meter);
+        Assert.Same(original, meter.SelectedObject);
+    }
+
+    [Fact]
+    public async Task ImportConfiguration_LeavesPreviousDraftIntact()
+    {
+        await using var workspace = new ConnectionWorkspaceViewModel();
+        var original = workspace.SelectedSession;
+        original.Host = "first.test";
+        original.SelectedTabIndex = 5;
+        using var configuration = new MemoryStream("""
+            { "channel": { "connection": { "kind": "Tcp", "host": "second.test", "tcpPort": 4059 } } }
+            """u8.ToArray());
+        await workspace.ImportConfigurationAsync(configuration);
+
+        Assert.Equal("second.test", workspace.SelectedSession.Host);
+        Assert.NotSame(original, workspace.SelectedSession);
+        workspace.ActivateSession(original);
+        Assert.Equal(5, original.SelectedTabIndex);
+        Assert.Equal("first.test", original.Host);
+    }
+
+    [Fact]
     public async Task OpenNewConnection_WhileConnecting_UsesIndependentDraft()
     {
         await using var workspace = new ConnectionWorkspaceViewModel();
@@ -700,12 +831,17 @@ public class CancellationTests
     {
         private readonly ApduCodec codec = new();
         private readonly Channel<ReadOnlyMemory<byte>> responses = Channel.CreateUnbounded<ReadOnlyMemory<byte>>();
+        private byte pendingReadId;
         public TaskCompletionSource Waiting { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int Gets { get; private set; }
         public int Writes { get; private set; }
         public int Actions { get; private set; }
         public int NextBlocks { get; private set; }
         public bool Disposed { get; private set; }
+        public void CompleteRead(DlmsValue value) =>
+            responses.Writer.TryWrite(codec.EncodeBytes(new LnResponse(CosemOperationKind.Read, pendingReadId,
+                OperationResult.Ok(value))));
+
         public ValueTask SendAsync(ReadOnlyMemory<byte> apdu, CancellationToken cancellationToken = default)
         {
             DlmsApdu? reply = null;
@@ -722,6 +858,7 @@ public class CancellationTests
                     break;
                 case LnRequest ln when ln.Operation.Kind == CosemOperationKind.Read:
                     Gets++;
+                    pendingReadId = ln.InvokeIdAndPriority;
                     if (mode is "profile" or "attributes")
                     {
                         var bytes = new AxdrCodec().EncodeBytes(DlmsValue.Array(Enumerable.Range(0, 2000)

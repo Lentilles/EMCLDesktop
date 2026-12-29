@@ -19,42 +19,77 @@ public partial class MainView : UserControl
 {
     public MainView()
     {
+        Workspaces = new(Connections);
         InitializeComponent();
+        TabStrip.RenameRequested += RenameTab;
         ConnectionSettings.CurrentSectionChanged += SelectConnectionSettingsSection;
-        AddHandler(KeyDownEvent, TemplateShortcutKeyDown, RoutingStrategies.Tunnel);
-        Connections.PropertyChanged += ConnectionsPropertyChanged;
+        AddHandler(KeyDownEvent, ShortcutKeyDown, RoutingStrategies.Tunnel);
+        Workspaces.PropertyChanged += WorkspacesPropertyChanged;
         ShowSelectedSession();
     }
 
     public ConnectionWorkspaceViewModel Connections { get; } = new();
+    public WorkspaceTabs Workspaces { get; }
     private MainViewModel? observedViewModel;
     private bool updatingTemplateSelection;
     private int templateSelectionChangeVersion;
     private int batchConnectionVersion;
 
-    private async void TemplateShortcutKeyDown(object? sender, KeyEventArgs e)
+    private async void ShortcutKeyDown(object? sender, KeyEventArgs e)
     {
-        if (DialogOverlay.IsVisible || e.Key != Key.S || DataContext is not MainViewModel session) return;
+        if (DialogOverlay.IsVisible || DataContext is not MainViewModel) return;
         var shortcut = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
-        if ((e.KeyModifiers & shortcut) == 0 || (e.KeyModifiers & (KeyModifiers.Alt | (OperatingSystem.IsMacOS() ? KeyModifiers.Control : KeyModifiers.Meta))) != 0) return;
-        e.Handled = true;
-        if ((e.KeyModifiers & KeyModifiers.Shift) != 0) await Connections.SaveAllTemplatesAsync();
-        else await SaveSelectedTemplatesAsync();
+        // macOS reserves Cmd+Tab for switching apps, so also accept Ctrl+Tab there.
+        if (e.Key == Key.Tab && (e.KeyModifiers & ~KeyModifiers.Shift) is KeyModifiers.Control or KeyModifiers.Meta)
+        {
+            e.Handled = true;
+            Workspaces.SelectAdjacent(e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+            return;
+        }
+
+        if (e.KeyModifiers == shortcut)
+        {
+            switch (e.Key)
+            {
+                case Key.T:
+                    e.Handled = true;
+                    Workspaces.NewTab();
+                    break;
+                case Key.W when Workspaces.SelectedTab is { } tab:
+                    e.Handled = true;
+                    Workspaces.Close(tab);
+                    break;
+                case Key.S:
+                    e.Handled = true;
+                    await SaveSelectedTemplatesAsync();
+                    break;
+            }
+        }
+        else if (e.Key == Key.S && e.KeyModifiers == (shortcut | KeyModifiers.Shift))
+        {
+            e.Handled = true;
+            await Connections.SaveAllTemplatesAsync();
+        }
     }
 
-    private void ConnectionsPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    private void WorkspacesPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(ConnectionWorkspaceViewModel.SelectedSession)) ShowSelectedSession();
+        if (e.PropertyName == nameof(WorkspaceTabs.SelectedTab)) ShowSelectedSession();
     }
 
     private void ShowSelectedSession()
     {
         if (DialogOverlay.IsVisible) CloseObjectDialog();
+        templateSelectionChangeVersion++;
         if (observedViewModel is not null) observedViewModel.PropertyChanged -= TemplatePropertyChanged;
         observedViewModel = Connections.SelectedSession;
         observedViewModel.PropertyChanged += TemplatePropertyChanged;
         updatingTemplateSelection = true;
-        try { DataContext = observedViewModel; }
+        try
+        {
+            TemplatesList.SelectedItems?.Clear();
+            DataContext = observedViewModel;
+        }
         finally { updatingTemplateSelection = false; }
         SyncTemplateSelection();
     }
@@ -81,17 +116,64 @@ public partial class MainView : UserControl
 
     private void NavigateClick(object? sender, RoutedEventArgs e)
     {
-        if (sender is Control { Tag: string index } &&
-            DataContext is MainViewModel viewModel && int.TryParse(index, out int section))
-            viewModel.SelectedTabIndex = section;
+        if (sender is Control { Tag: string index } && int.TryParse(index, out int section))
+            Workspaces.Navigate(section);
     }
 
-    private void NewConnectionClick(object? sender, RoutedEventArgs e) => Connections.OpenNewConnection();
+    private void NewConnectionClick(object? sender, RoutedEventArgs e) => Workspaces.OpenConnection();
+
+    private void NewInspectorClick(object? sender, RoutedEventArgs e) => Workspaces.NewInspector();
+
+    private void InspectorSourceChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ComboBox { SelectedItem: ActiveConnectionViewModel connection } &&
+            connection.Session != Connections.SelectedSession && !updatingTemplateSelection)
+            Workspaces.SelectInspectorSource(connection);
+    }
+
+    private void ChooseMeterChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (sender is not ComboBox { SelectedItem: ActiveConnectionViewModel connection } list) return;
+        list.SelectedItem = null;
+        Workspaces.OpenMeter(connection);
+    }
+
+    private void RenameTab(Control source, WorkspaceTab tab)
+    {
+        var input = new TextBox { Text = tab.Title, PlaceholderText = "Название вкладки" };
+        var save = new Button { Content = "Сохранить", Classes = { "primary" } };
+        var cancel = new Button { Content = "Отмена", Classes = { "secondary" } };
+        var actions = new StackPanel
+        {
+            Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8, Children = { cancel, save }
+        };
+        var dialog = new StackPanel
+        {
+            Spacing = 12, Children = { new TextBlock { Text = "Название вкладки", Classes = { "section-title" } }, input, actions }
+        };
+        void Save()
+        {
+            if (string.IsNullOrWhiteSpace(input.Text)) return;
+            Workspaces.Rename(tab, input.Text);
+            CloseObjectDialog();
+        }
+        save.Click += (_, _) => Save();
+        cancel.Click += (_, _) => CloseObjectDialog();
+        input.KeyDown += (_, args) =>
+        {
+            if (args.Key != Key.Enter) return;
+            Save();
+            args.Handled = true;
+        };
+        ShowObjectDialog(dialog, source, 420);
+        input.Focus();
+        input.SelectAll();
+    }
 
     private void SelectConnectionClick(object? sender, RoutedEventArgs e)
     {
         if (sender is Control { DataContext: ActiveConnectionViewModel connection })
-            Connections.SelectConnection(connection);
+            Workspaces.OpenMeter(connection);
     }
 
     private async void CloseConnectionClick(object? sender, RoutedEventArgs e)
@@ -197,7 +279,7 @@ public partial class MainView : UserControl
             window.ShowUpdateNotice();
     }
 
-    public void OpenConnectionSettings() => Connections.SelectedSession.ShowConnectionSettings();
+    public void OpenConnectionSettings() => Workspaces.Navigate(3);
 
     private void TemplateSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {

@@ -8,6 +8,28 @@ namespace EMCLDesktop.Tests;
 public class ApplicationSettingsTests
 {
     [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void RestorePreferences_AreIndependentAndPersist(bool tabs, bool connections)
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"emcl-settings-test-{Guid.NewGuid():N}.json");
+        try
+        {
+            var settings = new ApplicationSettings(path) { RestoreTabs = tabs, RestoreConnections = connections };
+            var restored = new ApplicationSettings(path);
+            Assert.Equal(tabs, restored.RestoreTabs);
+            Assert.Equal(connections, restored.RestoreConnections);
+            restored.RestoreTabs = !tabs;
+            Assert.Equal(connections, restored.RestoreConnections);
+            restored.RestoreConnections = !connections;
+            Assert.Equal(!tabs, restored.RestoreTabs);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Theory]
     [InlineData("ASCII")]
     [InlineData("UTF-8")]
     [InlineData("Windows-1251")]

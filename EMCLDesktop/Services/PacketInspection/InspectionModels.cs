@@ -1,4 +1,6 @@
+using EMCL.Core.Operations;
 using EMCL.Core.Values;
+using EMCL.Framing;
 
 namespace EMCLDesktop.Services.PacketInspection;
 
@@ -11,6 +13,7 @@ public sealed record InspectionField(string Name, string Value, IReadOnlyList<In
     IReadOnlyList<InspectionField> Children)
 {
     internal const string AssociationObjectsName = "Объекты ассоциации";
+    internal const string HdlcParametersName = "Параметры HDLC";
 
     public bool IsError { get; init; }
     internal DlmsValue? DecodedValue { get; init; }
@@ -39,11 +42,18 @@ public sealed record InspectedPacket(long Id, string Direction, string Timestamp
     public bool IsIncomplete { get; init; }
     public IReadOnlyList<InspectionField> Fields { get; init; } = [];
     public InspectionTarget? Target { get; init; }
+    public CosemResultCode? ResultCode { get; init; }
+    public CosemResultCode? ReturnDataError { get; init; }
+    internal SelectiveAccess? Selection { get; init; }
+    internal bool IsBlockContinuation { get; init; }
+    internal bool HasAmbiguousRequest { get; init; }
+    internal HdlcLinkParameters? NegotiatedLink { get; init; }
     public DlmsValue? DataValue { get; init; }
     public string ValueText { get; init; } = "";
     public IReadOnlyList<long> RelatedPacketIds { get; init; } = [];
     internal IReadOnlyList<long> AssemblySourcePacketIds { get; init; } = [];
-    public string Summary => $"№ {Id} · {Timestamp} · {Direction} · {Kind}";
+    public string Summary => Timestamp.Length == 0 ? $"№ {Id} · {Direction} · {Kind}" :
+        $"№ {Id} · {Timestamp} · {Direction} · {Kind}";
     public string Details => Target is { } target ? target.Description : Diagnostic;
 }
 

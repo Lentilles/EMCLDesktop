@@ -40,6 +40,7 @@ public sealed class DiagnosticTrace
 
     public event Action? Changed;
     public int CurrentSessionId { get { lock (gate) return sessionId; } }
+    internal long LastCaptureId { get { lock (gate) return captureId; } }
     internal long ClearedThroughCaptureId { get { lock (gate) return clearedThroughCaptureId; } }
 
     public TraceDisplayFormat DisplayFormat

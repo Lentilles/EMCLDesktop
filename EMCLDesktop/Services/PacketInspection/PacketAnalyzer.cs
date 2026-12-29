@@ -5,6 +5,7 @@ using EMCL.Core.Codecs;
 using EMCL.Core.Objects;
 using EMCL.Core.Operations;
 using EMCL.Core.Values;
+using EMCL.Framing;
 using EMCL.Framing.Hdlc.Frames;
 using EMCL.Objects.Definitions;
 using EMCL.Protocol.Acse;
@@ -63,6 +64,7 @@ public sealed class PacketAnalyzer
     private readonly Dictionary<string, SegmentTransfer> segments = [];
     private readonly Dictionary<string, BlockTransfer> blocks = [];
     private readonly Dictionary<string, (sbyte Scaler, byte Unit)> scalers = [];
+    private readonly Dictionary<string, (long Id, string Source, HdlcLinkParameters? Proposal)> pendingSnrm = [];
     private long nextId;
 
     private sealed class StreamBuffer
@@ -459,13 +461,19 @@ public sealed class PacketAnalyzer
         }
         if (!frame.IsInformation && !frame.IsUnnumberedInformation)
         {
-            if ((control & 0xEF) is 0x83 or 0x43 or 0x63)
-                ClearScope(scope);
             if (!frame.Information.IsEmpty)
             {
                 var parameters = ReadUaParameters(packet.Bytes, infoStart, frame.Information.Length);
                 packet = packet with { Fields = [hdlc, parameters] };
             }
+            if ((control & 0xEF) == 0x63)
+                packet = InspectNegotiation(packet, scope, source, frame);
+            if ((control & 0xEF) is 0x83 or 0x43 or 0x63)
+                ClearScope(scope);
+            if ((control & 0xEF) == 0x83)
+                packet = RememberProposal(packet, scope, source);
+            else if ((control & 0xEF) is 0x0F or 0x87)
+                pendingSnrm.Remove(scope);
             Put(packet);
             return;
         }
@@ -596,7 +604,7 @@ public sealed class PacketAnalyzer
                 if (existing is not null)
                     Annotate(existing.PacketId, ambiguous ? "Invoke ID повторно использован до ответа; связь неоднозначна." : "Запрос повторён до получения ответа.");
                 requests[requestKey] = new(packet.Id, target, signature, ambiguous);
-                packet = packet with { Target = target, DataValue = op.Value,
+                packet = packet with { Target = target, DataValue = op.Value, Selection = op.Selection,
                     ValueText = op.Value is null ? "" : DlmsDisplay.Value(op.Value),
                     Diagnostic = ambiguous ? "Неоднозначный Invoke ID: ответ не будет привязан к OBIS." : packet.Diagnostic };
                 // sender is scoped alongside invoke IDs, so traffic from a different peer cannot match.
@@ -609,7 +617,8 @@ public sealed class PacketAnalyzer
             case LnResponse response:
                 string responseKey = RequestKey(scope, response.Kind, response.InvokeIdAndPriority);
                 packet = MatchResponse(packet, responseKey, sender, true);
-                packet = packet with { DataValue = response.Result.Value,
+                packet = packet with { DataValue = response.Result.Value, ResultCode = response.Result.Error,
+                    ReturnDataError = response.ReturnDataError,
                     ValueText = response.Result.Value is { } value ? DlmsDisplay.Value(value) : response.Result.Error.ToString(),
                     HasError = packet.HasError || response.Result.Error != CosemResultCode.Success || response.ReturnDataError.HasValue };
                 if (response.Result.Error != CosemResultCode.Success)
@@ -621,6 +630,7 @@ public sealed class PacketAnalyzer
                     packet = DescribeAssociationObjects(packet, payload, inspection.DataOffset);
                 break;
             case GetNextRequest next:
+                packet = packet with { IsBlockContinuation = true };
                 string nextKey = RequestKey(scope, CosemOperationKind.Read, next.InvokeIdAndPriority);
                 if (requests.TryGetValue(nextKey, out var ongoing) && !ongoing.Ambiguous)
                     packet = packet with { Target = ongoing.Target,
@@ -628,7 +638,7 @@ public sealed class PacketAnalyzer
                 break;
             case GetBlockResponse block:
                 string blockKey = RequestKey(scope, CosemOperationKind.Read, block.InvokeIdAndPriority);
-                packet = MatchResponse(packet, blockKey, sender, false);
+                packet = MatchResponse(packet, blockKey, sender, false) with { ResultCode = block.Error };
                 Put(packet);
                 ReadBlock(packet, block, inspection.DataOffset, payload, blockKey, scope);
                 return;
@@ -650,7 +660,7 @@ public sealed class PacketAnalyzer
             return packet with { Diagnostic = Join(packet.Diagnostic, "Ответ имеет то же направление / источник, что и запрос; связь не установлена.") };
         if (complete) { requests.Remove(key); requestSenders.Remove(key); }
         if (request.Ambiguous)
-            return packet with { Diagnostic = Join(packet.Diagnostic, "Неоднозначный Invoke ID; OBIS не определён.") };
+            return packet with { HasAmbiguousRequest = true, Diagnostic = Join(packet.Diagnostic, "Неоднозначный Invoke ID; OBIS не определён.") };
         Link(request.PacketId, packet.Id);
         return packet with { Target = request.Target,
             RelatedPacketIds = packet.RelatedPacketIds.Append(request.PacketId).Distinct().ToArray() };
@@ -696,6 +706,7 @@ public sealed class PacketAnalyzer
         }
         blocks.Remove(key); requests.Remove(key); requestSenders.Remove(key);
         var (assembled, mapped) = Combine(transfer.Parts, InspectedPacket.AssembledValueFraming);
+        assembled = assembled with { Target = packet.Target, HasAmbiguousRequest = packet.HasAmbiguousRequest };
         var decoded = new AxdrCodec().Decode(new ReadOnlySequence<byte>(mapped.Bytes));
         if (decoded.Status == DecodeStatus.Done && decoded.Consumed == mapped.Bytes.Length && decoded.Value is { } value)
         {
@@ -707,7 +718,7 @@ public sealed class PacketAnalyzer
             {
                 assembled = assembled with { Diagnostic = error.Message };
             }
-            assembled = InterpretValue(assembled with { Target = packet.Target, DataValue = value, ValueText = DlmsDisplay.Value(value) }, scope);
+            assembled = InterpretValue(assembled with { ResultCode = CosemResultCode.Success, DataValue = value, ValueText = DlmsDisplay.Value(value) }, scope);
             assembled = DescribeAssociationObjects(assembled, mapped, 0);
         }
         else assembled = assembled with { HasError = true, Diagnostic = $"Не удалось декодировать собранное значение: {decoded.Status} {decoded.Error}" };
@@ -794,6 +805,7 @@ public sealed class PacketAnalyzer
 
     private void ClearScope(string scope)
     {
+        pendingSnrm.Remove(scope);
         foreach (var key in blocks.Keys.Where(k => k.StartsWith(scope + "|", StringComparison.Ordinal)).ToArray())
         {
             foreach (var part in blocks[key].Parts) Annotate(part.Packet.Id, "Сборка DLMS-блоков прервана сменой ассоциации.", true);
@@ -955,9 +967,54 @@ public sealed class PacketAnalyzer
         return null;
     }
 
+    private InspectedPacket InspectNegotiation(InspectedPacket packet, string scope, string source, HdlcFrame frame)
+    {
+        if (!pendingSnrm.TryGetValue(scope, out var request) || request.Source == source)
+            return packet with { Diagnostic = "Нет соответствующего SNRM. Итоговые лимиты неизвестны." };
+
+        Link(request.Id, packet.Id);
+        packet = packet with { RelatedPacketIds = [request.Id] };
+        try
+        {
+            var result = HdlcNegotiation.Negotiate(request.Proposal, frame.Information);
+            if (packets.TryGetValue(request.Id, out var snrm))
+                Put(snrm with { NegotiatedLink = result.Effective });
+            return packet with { NegotiatedLink = result.Effective };
+        }
+        catch (Exception error) when (error is InvalidDataException or ArgumentOutOfRangeException)
+        {
+            return packet with { HasError = true, Diagnostic = $"Невозможно согласовать параметры HDLC. {error.Message}" };
+        }
+    }
+
+    private InspectedPacket RememberProposal(InspectedPacket packet, string scope, string source)
+    {
+        var group = packet.Fields.FirstOrDefault(field => field.Name == InspectionField.HdlcParametersName);
+        if (group is null)
+        {
+            pendingSnrm[scope] = (packet.Id, source, null);
+            return packet;
+        }
+        if (group.IsError)
+            return packet with { HasError = true, Diagnostic = "Некорректная группа параметров SNRM." };
+        var defaults = new HdlcLinkParameters();
+        int Value(string name, int fallback)
+        {
+            var field = group.Children.FirstOrDefault(item => item.Name == name);
+            return field is null || field.Value == "0" ? fallback : int.Parse(field.Value, CultureInfo.InvariantCulture);
+        }
+
+        var proposal = new HdlcLinkParameters(
+            Value("maxTx", defaults.MaximumTransmitInformationBytes), Value("maxRx", defaults.MaximumReceiveInformationBytes),
+            Value("windowTx", defaults.TransmitWindowFrames), Value("windowRx", defaults.ReceiveWindowFrames));
+        pendingSnrm[scope] = (packet.Id, source, proposal);
+        return packet;
+    }
+
     private static InspectionField ReadUaParameters(byte[] bytes, int start, int length)
     {
         var children = new List<InspectionField>();
+        bool invalid = length < 3 || bytes[start] != 0x81 || bytes[start + 1] != 0x80 || bytes[start + 2] != length - 3;
         if (length >= 3 && bytes[start] == 0x81 && bytes[start + 1] == 0x80)
         {
             int position = start + 3;
@@ -966,13 +1023,25 @@ public sealed class PacketAnalyzer
                 int fieldStart = position;
                 byte tag = bytes[position++];
                 int size = bytes[position++];
-                if (size is < 1 or > 4 || size > start + length - position) break;
+                if (size is < 1 or > 4 || size > start + length - position)
+                {
+                    invalid = true;
+                    break;
+                }
                 uint value = 0;
                 for (int i = 0; i < size; i++) value = value << 8 | bytes[position++];
                 string name = tag switch { 5 => "maxTx", 6 => "maxRx", 7 => "windowTx", 8 => "windowRx", _ => $"Parameter {tag:X2}" };
+                invalid |= children.Any(field => field.Name == name) || tag switch
+                {
+                    5 or 6 => size > 2 || value > HdlcNegotiation.MaximumInformationBytes,
+                    7 or 8 => size != 4 || value > 7,
+                    _ => true
+                };
                 children.Add(InspectionField.At(name, value.ToString(CultureInfo.InvariantCulture), fieldStart, size + 2));
             }
+            invalid |= position != start + length;
         }
-        return InspectionField.At("Параметры HDLC", $"{length} байт", start, length, children.ToArray());
+        return InspectionField.At(InspectionField.HdlcParametersName, $"{length} байт", start, length, children.ToArray())
+            with { IsError = invalid };
     }
 }

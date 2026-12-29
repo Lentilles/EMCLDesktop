@@ -52,6 +52,7 @@ public partial class PacketInspectorView : UserControl
         }
         if (observedInspector is null) return;
         observedInspector.PropertyChanged += InspectorPropertyChanged;
+        UpdateByteRowWidth(PacketBytesScroll.Bounds.Width);
         ObservePackets();
     }
 
@@ -245,6 +246,16 @@ public partial class PacketInspectorView : UserControl
     {
         // A short hex page uses its natural height. A full page leaves space for the field preview.
         PacketBytesScroll.MaxHeight = e.NewSize.Height * 0.55;
+    }
+
+    private void PacketBytesSizeChanged(object? sender, SizeChangedEventArgs e) => UpdateByteRowWidth(e.NewSize.Width);
+
+    private void UpdateByteRowWidth(double width)
+    {
+        if (width <= 0) return;
+        const int offsetWidth = 48, gap = 8, byteWidth = 24;
+        int count = (int)((width - offsetWidth - gap) / byteWidth);
+        Inspector?.SetBytesPerRow(Math.Clamp(count / 4 * 4, 4, 16));
     }
 
     private void FieldPointerEntered(object? sender, PointerEventArgs e)

@@ -14,10 +14,12 @@ public sealed partial class ActiveConnectionViewModel : ViewModelBase
         this.endpoint = endpoint;
     }
 
-    internal MainViewModel Session { get; }
+    public MainViewModel Session { get; }
+    public string Endpoint => endpoint;
     internal string? TemplateName { get; private set; }
     internal bool ConnectionFailed { get; set; }
     public string Name => TemplateName ?? endpoint;
+    public string Subtitle => TemplateName is null ? Session.ConnectionState : endpoint;
     public string Initials => GetInitials(Name);
     public string Description
     {
@@ -37,12 +39,15 @@ public sealed partial class ActiveConnectionViewModel : ViewModelBase
         TemplateName = Session.SelectedConfiguration;
         this.endpoint = endpoint;
         OnPropertyChanged(nameof(Name));
+        OnPropertyChanged(nameof(Endpoint));
+        OnPropertyChanged(nameof(Subtitle));
         OnPropertyChanged(nameof(Initials));
         OnPropertyChanged(nameof(Description));
     }
 
     internal void RefreshConnectionState()
     {
+        OnPropertyChanged(nameof(Subtitle));
         OnPropertyChanged(nameof(Description));
         OnPropertyChanged(nameof(IsConnecting));
         OnPropertyChanged(nameof(HasConnectionError));
@@ -52,6 +57,7 @@ public sealed partial class ActiveConnectionViewModel : ViewModelBase
     {
         TemplateName = name;
         OnPropertyChanged(nameof(Name));
+        OnPropertyChanged(nameof(Subtitle));
         OnPropertyChanged(nameof(Initials));
         OnPropertyChanged(nameof(Description));
     }
@@ -60,6 +66,7 @@ public sealed partial class ActiveConnectionViewModel : ViewModelBase
     {
         TemplateName = null;
         OnPropertyChanged(nameof(Name));
+        OnPropertyChanged(nameof(Subtitle));
         OnPropertyChanged(nameof(Initials));
         OnPropertyChanged(nameof(Description));
     }

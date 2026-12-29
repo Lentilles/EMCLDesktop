@@ -22,13 +22,16 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            desktop.MainWindow = new MainWindow();
-            desktop.MainWindow.Opened += async (_, _) =>
+            var window = new MainWindow();
+            desktop.MainWindow = window;
+            window.Opened += async (_, _) =>
             {
                 _ = DesktopUpdates.Current.CheckAsync();
                 var args = desktop.Args;
-                if (args is ["--restore-update", var path, var state] && desktop.MainWindow is MainWindow window)
+                if (args is ["--restore-update", var path, var state])
                     await window.RestoreAfterUpdateAsync(path, state);
+                else
+                    await window.RestoreOnStartupAsync();
             };
         }
         else if (ApplicationLifetime is IActivityApplicationLifetime singleViewFactoryApplicationLifetime)

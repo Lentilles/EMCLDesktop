@@ -10,6 +10,7 @@ namespace EMCLDesktop.ViewModels;
 public sealed partial class ConnectionWorkspaceViewModel : ViewModelBase, IAsyncDisposable
 {
     private readonly List<MainViewModel> sessions = [];
+    private readonly HashSet<MainViewModel> pendingRelease = [];
     private readonly ObservableCollection<ActiveConnectionViewModel> activeConnections = [];
     private readonly List<Task> closingSessions = [];
     private readonly Dictionary<string, TemplateRequest> templateRequests = new(StringComparer.OrdinalIgnoreCase);
@@ -30,7 +31,35 @@ public sealed partial class ConnectionWorkspaceViewModel : ViewModelBase, IAsync
 
     public ObservableCollection<string> SavedConfigurations { get; } = [];
     public ReadOnlyObservableCollection<ActiveConnectionViewModel> ActiveConnections { get; }
+    public IReadOnlyList<ActiveConnectionViewModel> ConnectedMeters =>
+        activeConnections.Where(tile => tile.Session.IsConnected).ToArray();
     public MainViewModel SelectedSession => selectedSession;
+    public MainViewModel? FindSession(Guid id) => sessions.Find(session => session.ConnectionId == id);
+
+    public MainViewModel CreateDraft()
+    {
+        ObjectDisposedException.ThrowIf(disposing, this);
+        return CreateSession();
+    }
+
+    public void ActivateSession(MainViewModel session)
+    {
+        ObjectDisposedException.ThrowIf(disposing, this);
+        if (!sessions.Contains(session))
+            throw new ArgumentException("Счётчик не принадлежит этой рабочей области.", nameof(session));
+        InvalidateTemplateSelection();
+        SelectSession(session);
+    }
+
+    // Called after the last tab releases its reference. A connected meter remains in the registry.
+    public void ReleaseDraft(MainViewModel session)
+    {
+        if (disposing || !sessions.Contains(session)) return;
+        pendingRelease.Add(session);
+        if (ReferenceEquals(draft, session)) draft = null;
+        RetireReleasedSessions();
+    }
+
     [ObservableProperty] public partial int TemplateChangesVersion { get; private set; }
     public bool HasTemplateChanges(string name) => sessions.Any(session => session.HasUnsavedTemplateChanges &&
         string.Equals(session.SelectedConfiguration, name, StringComparison.OrdinalIgnoreCase));
@@ -122,9 +151,6 @@ public sealed partial class ConnectionWorkspaceViewModel : ViewModelBase, IAsync
             session.SelectedConfiguration = newName;
             session.ConfigurationName = newName;
         }
-        foreach (var tile in activeConnections.Where(tile =>
-                     string.Equals(tile.TemplateName, oldName, StringComparison.OrdinalIgnoreCase)))
-            tile.RenameTemplate(newName);
         selectedSession.RefreshTemplates();
         selectedSession.Status = $"Шаблон «{oldName}» переименован в «{newName}».";
     }
@@ -161,19 +187,12 @@ public sealed partial class ConnectionWorkspaceViewModel : ViewModelBase, IAsync
 
     public async Task CloseConnectionAsync(ActiveConnectionViewModel connection)
     {
-        if (disposing || !activeConnections.Remove(connection)) return;
+        if (disposing || !activeConnections.Contains(connection)) return;
         InvalidateTemplateSelection();
-        var session = connection.Session;
-        session.PropertyChanged -= SessionPropertyChanged;
-        sessions.Remove(session);
-        if (ReferenceEquals(draft, session)) draft = null;
-        if (ReferenceEquals(selectedSession, session))
-            SelectSession(draft ?? activeConnections.FirstOrDefault()?.Session ?? (draft = CreateSession()));
-
-        var cleanup = CloseSessionAsync(session);
-        closingSessions.Add(cleanup);
-        OnPropertyChanged(nameof(CanApplyUpdate));
-        await cleanup;
+        await connection.Session.DisconnectFromWorkspaceAsync(connection);
+        if (connection.HasConnectionError && ReferenceEquals(selectedSession, connection.Session) &&
+            draft is { } editor && editor != selectedSession)
+            SelectSession(editor);
     }
 
     [RelayCommand]
@@ -310,7 +329,11 @@ public sealed partial class ConnectionWorkspaceViewModel : ViewModelBase, IAsync
                     string.Equals(session.SelectedConfiguration, name, StringComparison.OrdinalIgnoreCase));
             request = new TemplateRequest(existing ?? CreateSession());
             templateRequests.Add(name, request);
-            if (existing is null) request.Loaded = request.Session.OpenFromLibraryAsync(name);
+            if (existing is null)
+            {
+                pendingRelease.Add(request.Session);
+                request.Loaded = request.Session.OpenFromLibraryAsync(name);
+            }
             OnPropertyChanged(nameof(CanApplyUpdate));
         }
         request.Users++;
@@ -322,7 +345,7 @@ public sealed partial class ConnectionWorkspaceViewModel : ViewModelBase, IAsync
         if (--request.Users != 0) return;
         templateRequests.Remove(name);
         if (disposing) return;
-        RetireInactiveSessions();
+        RetireReleasedSessions();
         OnPropertyChanged(nameof(CanApplyUpdate));
     }
 
@@ -335,7 +358,10 @@ public sealed partial class ConnectionWorkspaceViewModel : ViewModelBase, IAsync
     public async Task ImportConfigurationAsync(Stream stream)
     {
         if (disposing) return;
-        var session = OpenNewConnection();
+        var session = CreateDraft();
+        session.ShowConnectionSettings();
+        draft = session;
+        ActivateSession(session);
         if (await session.LoadConfigurationAsync(stream))
         {
             session.SelectedConfiguration = null;
@@ -369,8 +395,10 @@ public sealed partial class ConnectionWorkspaceViewModel : ViewModelBase, IAsync
 
     private void SelectSession(MainViewModel session)
     {
+        pendingRelease.Remove(session);
         if (ReferenceEquals(selectedSession, session)) return;
-        if (draft is null && CanReuseDraft(selectedSession)) draft = selectedSession;
+        if (draft is null && !pendingRelease.Contains(selectedSession) && CanReuseDraft(selectedSession))
+            draft = selectedSession;
         selectedSession.SetWorkspaceSelected(false);
         selectedSession = session;
         selectedSession.SetWorkspaceSelected(true);
@@ -378,7 +406,7 @@ public sealed partial class ConnectionWorkspaceViewModel : ViewModelBase, IAsync
             tile.IsSelected = ReferenceEquals(tile.Session, session);
         OnPropertyChanged(nameof(SelectedSession));
         OnPropertyChanged(nameof(CanApplyTemplateActions));
-        RetireInactiveSessions();
+        RetireReleasedSessions();
     }
 
     private void SessionPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -402,11 +430,15 @@ public sealed partial class ConnectionWorkspaceViewModel : ViewModelBase, IAsync
             }
         }
 
+        if (e.PropertyName is nameof(MainViewModel.ActiveConnection) or nameof(MainViewModel.IsConnected))
+            OnPropertyChanged(nameof(ConnectedMeters));
+
         if (e.PropertyName == nameof(MainViewModel.ConnectionState))
             session.ActiveConnection?.RefreshConnectionState();
 
-        if (e.PropertyName == nameof(MainViewModel.IsOperationInProgress) && !session.IsOperationInProgress)
-            RetireInactiveSessions();
+        if (pendingRelease.Contains(session) &&
+            e.PropertyName is nameof(MainViewModel.IsOperationInProgress) or nameof(MainViewModel.ActiveConnection))
+            RetireReleasedSessions();
         if (e.PropertyName is nameof(MainViewModel.CanEditConfiguration) or nameof(MainViewModel.IsOperationInProgress))
         {
             OnPropertyChanged(nameof(CanApplyUpdate));
@@ -414,12 +446,14 @@ public sealed partial class ConnectionWorkspaceViewModel : ViewModelBase, IAsync
         }
     }
 
-    private void RetireInactiveSessions()
+    private void RetireReleasedSessions()
     {
         closingSessions.RemoveAll(task => task.IsCompleted);
-        foreach (var session in sessions.Where(session => session != selectedSession && session != draft &&
-                     CanReuseDraft(session) && !templateRequests.Values.Any(request => request.Session == session)).ToArray())
+        foreach (var session in pendingRelease.Where(session => session != selectedSession &&
+                     session.ActiveConnection is null && !session.IsConnected && !session.IsOperationInProgress &&
+                     session.CanEditConnectionSettings && !templateRequests.Values.Any(request => request.Session == session)).ToArray())
         {
+            pendingRelease.Remove(session);
             session.PropertyChanged -= SessionPropertyChanged;
             sessions.Remove(session);
             closingSessions.Add(CloseSessionAsync(session));
@@ -443,6 +477,7 @@ public sealed partial class ConnectionWorkspaceViewModel : ViewModelBase, IAsync
         }
         await Task.WhenAll(closingSessions.Concat(templateRequests.Values.Select(request => request.Loaded)).ToArray());
         sessions.Clear();
+        pendingRelease.Clear();
         activeConnections.Clear();
     }
 

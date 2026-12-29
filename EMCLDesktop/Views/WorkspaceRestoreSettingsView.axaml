@@ -1,0 +1,14 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:services="using:EMCLDesktop.Services"
+             x:Class="EMCLDesktop.Views.WorkspaceRestoreSettingsView"
+             x:DataType="services:ApplicationSettings">
+    <StackPanel Spacing="{StaticResource Space-4}">
+        <CheckBox Content="Восстанавливать вкладки после открытия приложения"
+                  IsChecked="{Binding RestoreTabs, Mode=TwoWay}" />
+        <CheckBox Content="Восстанавливать подключения"
+                  IsChecked="{Binding RestoreConnections, Mode=TwoWay}" />
+        <TextBlock Classes="muted" FontSize="{StaticResource FontSize-Label}" TextWrapping="Wrap"
+                   Text="Логи и трассировки восстановленных вкладок открываются пустыми." />
+    </StackPanel>
+</UserControl>

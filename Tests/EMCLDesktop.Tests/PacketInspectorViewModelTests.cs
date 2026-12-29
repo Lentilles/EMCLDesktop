@@ -15,6 +15,43 @@ public class PacketInspectorViewModelTests
     private static readonly byte[] AssociationObjectListGet = Convert.FromHexString("C001C1000F0000280000FF0200");
 
     [Fact]
+    public async Task SwitchingTraceAndClearingPackets_PreserveOtherInspectorAndText()
+    {
+        var first = new DiagnosticTrace();
+        var second = new DiagnosticTrace();
+        first.LogBytes("TCP", "TX", GetRequestApdu);
+        second.LogBytes("TCP", "RX", GetResponseApdu);
+        using var inspector = new PacketInspectorViewModel(first) { SourceIndex = 1 };
+        inspector.InputText = $"TX: {FormatHex(GetRequestApdu)}";
+        await inspector.AnalyzeTextCommand.ExecuteAsync(null);
+        var textPacket = Assert.Single(inspector.Packets);
+        using var other = new PacketInspectorViewModel(first) { IsActive = true };
+        inspector.SourceIndex = 0;
+        inspector.ChangeTrace(second);
+        inspector.IsActive = true;
+        await WaitForPacketsAsync(inspector);
+        await WaitForPacketsAsync(other);
+        Assert.Equal(GetResponseApdu, Assert.Single(inspector.Packets).Packet.Bytes);
+        Assert.Equal(GetRequestApdu, Assert.Single(other.Packets).Packet.Bytes);
+        inspector.ClearLivePacketsCommand.Execute(null);
+        Assert.Empty(inspector.Packets);
+        Assert.Single(second.CapturesAfter(0));
+        Assert.Single(other.Packets);
+        inspector.SourceIndex = 1;
+        Assert.Same(textPacket, inspector.SelectedPacket);
+
+        static async Task WaitForPacketsAsync(PacketInspectorViewModel viewModel)
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            while (!viewModel.HasPackets)
+            {
+                await viewModel.RefreshLiveAsync();
+                await Task.Delay(10, timeout.Token);
+            }
+        }
+    }
+
+    [Fact]
     public async Task Search_FindsDecodedFieldsAndHex_AndWrapsInBothDirections()
     {
         using var inspector = new PacketInspectorViewModel(new DiagnosticTrace()) { SourceIndex = 1 };

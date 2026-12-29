@@ -1,0 +1,76 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:EMCLDesktop.ViewModels"
+             x:Class="EMCLDesktop.Views.Controls.WorkspaceTabStrip"
+             x:DataType="vm:WorkspaceTabs">
+    <UserControl.Styles>
+        <Style Selector="Button.tab-action">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{StaticResource Text-Muted}" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.tab-action:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="Button.new-tab:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource Background-Hover}" />
+        </Style>
+        <Style Selector="Border.tab.selected">
+            <Setter Property="Background" Value="{StaticResource Background-3}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+        </Style>
+        <Style Selector="Border.tab:pointerover">
+            <Setter Property="Background" Value="{StaticResource Background-Hover}" />
+        </Style>
+    </UserControl.Styles>
+    <Border Background="{StaticResource Background-4}" BorderBrush="{StaticResource Border-Default}"
+            BorderThickness="0,0,0,1" Padding="0,0,6,0">
+        <Grid ColumnDefinitions="*,Auto" HorizontalAlignment="Left">
+            <ScrollViewer x:Name="TabScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+                          PointerWheelChanged="ScrollTabs">
+                <ItemsControl x:Name="TabItems" ItemsSource="{Binding Tabs}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="3" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:WorkspaceTab">
+                            <Border Classes="tab" Classes.selected="{Binding IsSelected}" BorderThickness="0,2,0,0"
+                                    Width="186" Height="43" CornerRadius="{StaticResource Radius-Square}" Padding="0,0,4,0"
+                                    ToolTip.Tip="{Binding Title}">
+                                <Border.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="Переименовать" Click="RenameClick" />
+                                        <MenuItem Header="Закрыть вкладку" Click="CloseClick" />
+                                    </ContextMenu>
+                                </Border.ContextMenu>
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <Button Classes="tab-action" Width="NaN" Height="NaN" HorizontalAlignment="Stretch"
+                                            Padding="12,0,4,0" HorizontalContentAlignment="Stretch"
+                                            AutomationProperties.Name="{Binding Title}"
+                                            Click="SelectClick" DoubleTapped="RenameClick">
+                                        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"
+                                                   Foreground="{StaticResource Text-Default}" VerticalAlignment="Center" />
+                                    </Button>
+                                    <Button Grid.Column="1" Classes="tab-action" Content="×" FontSize="18"
+                                            ToolTip.Tip="Закрыть вкладку" AutomationProperties.Name="Закрыть вкладку"
+                                            Click="CloseClick" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+            <Button Grid.Column="1" Classes="tab-action new-tab" Content="+" FontSize="20" Margin="4,0,0,0"
+                    VerticalAlignment="Center" Click="NewClick" ToolTip.Tip="Новая вкладка"
+                    AutomationProperties.Name="Новая вкладка" />
+        </Grid>
+    </Border>
+</UserControl>

@@ -29,6 +29,8 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
     private const int TraceTabIndex = 2;
     private const int ConnectionSettingsTabIndex = 3;
     private const int ApplicationSettingsTabIndex = 4;
+    private const int ComparisonTabIndex = 5;
+    private const int NewTabIndex = 6;
 
     private MeterConnection? connection;
     private SavedCatalogAssociation? catalogAssociation;
@@ -38,6 +40,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
     private ProtocolLimits limits = new();
     private readonly DiagnosticTrace trace = new();
     private volatile bool workspaceSelected = true;
+    private bool hasWorkspaceInspector;
     private int traceRefreshPending;
     private readonly CancellationTokenSource shutdown = new();
     private TaskCompletionSource? connecting;
@@ -46,6 +49,8 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
     private int profileReadVersion;
     private int disposed;
 
+    public Guid ConnectionId { get; internal set; } = Guid.NewGuid();
+    public DiagnosticTrace TraceSource => trace;
     public ApplicationSettings ApplicationSettings => ApplicationSettings.Default;
 
     public IReadOnlyList<string> Transports { get; } = ["TCP", "Serial"];
@@ -228,12 +233,16 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
     public bool IsTraceTab => SelectedTabIndex == TraceTabIndex;
     public bool IsConnectionSettingsTab => SelectedTabIndex == ConnectionSettingsTabIndex;
     public bool IsApplicationSettingsTab => SelectedTabIndex == ApplicationSettingsTabIndex;
+    public bool IsComparisonTab => SelectedTabIndex == ComparisonTabIndex;
+    public bool IsNewTab => SelectedTabIndex == NewTabIndex;
     public string SectionTitle => SelectedTabIndex switch
     {
         InspectorTabIndex => "Инспектор",
         TraceTabIndex => "Трассировка",
         ConnectionSettingsTabIndex => "Параметры подключения",
         ApplicationSettingsTabIndex => "Настройки",
+        ComparisonTabIndex => "Сравнение DLMS-логов",
+        NewTabIndex => "Новая вкладка",
         _ => "Объекты"
     };
 
@@ -264,7 +273,8 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
     internal void SetWorkspaceSelected(bool selected)
     {
         workspaceSelected = selected;
-        Inspector.IsActive = selected && IsInspectorTab;
+        hasWorkspaceInspector = true;
+        Inspector.IsActive = false;
         if (selected && IsTraceTab) TraceText = trace.Snapshot();
     }
 
@@ -278,8 +288,10 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
         OnPropertyChanged(nameof(IsTraceTab));
         OnPropertyChanged(nameof(IsConnectionSettingsTab));
         OnPropertyChanged(nameof(IsApplicationSettingsTab));
+        OnPropertyChanged(nameof(IsComparisonTab));
+        OnPropertyChanged(nameof(IsNewTab));
         OnPropertyChanged(nameof(SectionTitle));
-        Inspector.IsActive = workspaceSelected && value == InspectorTabIndex;
+        Inspector.IsActive = !hasWorkspaceInspector && value == InspectorTabIndex;
         if (workspaceSelected && value == TraceTabIndex) TraceText = trace.Snapshot();
     }
 
@@ -870,87 +882,7 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
         IsBusy = true;
         try
         {
-            var snapshot = new
-            {
-                format = SavedConfiguration.Format,
-                schemaVersion = SavedConfiguration.Version,
-                channel = new
-                {
-                    connection = options.Transport == "Serial"
-                        ? (object)new
-                        {
-                            kind = "Serial",
-                            portName = options.Serial!.PortName,
-                            baudRate = options.Serial.BaudRate,
-                            dataBits = options.Serial.DataBits,
-                            parity = options.Serial.Parity.ToString(),
-                            stopBits = options.Serial.StopBits.ToString(),
-                            handshake = options.Serial.Handshake.ToString(),
-                            dtrEnable = options.Serial.DtrEnable,
-                            rtsEnable = options.Serial.RtsEnable,
-                            connectTimeoutSeconds = options.ConnectTimeoutSeconds
-                        }
-                        : new
-                        {
-                            kind = "Tcp",
-                            host = options.Host,
-                            tcpPort = options.TcpPort,
-                            connectTimeoutSeconds = options.ConnectTimeoutSeconds
-                        },
-                    framing = new
-                    {
-                        kind = options.Framing == "HDLC" ? "Hdlc" : "Wrapper",
-                        clientAddress = options.ClientAddress,
-                        serverLogicalAddress = options.ServerAddress,
-                        serverPhysicalAddress = options.ServerPhysicalAddress,
-                        extendedAddress = options.ExtendedHdlcAddress,
-                        hdlcLinkParameters = options.Framing == "HDLC" ? options.HdlcParameters : null,
-                        informationFrameRetryCount = options.Framing == "HDLC" ? (int?)options.HdlcInformationFrameRetryCount : null,
-                        acknowledgementTimeoutSeconds = options.Framing == "HDLC" ? (double?)options.HdlcAcknowledgementTimeoutSeconds : null,
-                        dmRetryDelaySeconds = options.Framing == "HDLC" ? (double?)options.HdlcDmRetryDelaySeconds : null,
-                        retrySteps = options.HdlcRetrySteps,
-                        clientPort = options.ClientAddress,
-                        serverPort = options.ServerAddress
-                    }
-                },
-                association = new
-                {
-                    version = options.AssociationVersion,
-                    logicalName = options.AssociationObis,
-                    useSeparateHlsAssociationObis = UseSeparateHlsAssociationObis,
-                    hlsAssociationObis = HlsAssociationObis,
-                    authentication = options.HighGmac is null ? options.Authentication.ToString() : "HighGMAC",
-                    gmacAuthenticationKey = options.HighGmac?.AuthenticationKey,
-                    gmacBlockCipherKey = options.HighGmac?.BlockCipherKey,
-                    gmacClientSystemTitle = options.HighGmac?.ClientSystemTitle,
-                    gmacServerSystemTitle = options.HighGmac?.ServerSystemTitle,
-                    gmacInitialCounter = options.HighGmac?.InitialCounter,
-                    useFixedInvokeC1 = options.UseFixedInvokeC1,
-                    useHighPriority = UseHighPriority,
-                    ignoreInvokeIdValidation = options.IgnoreInvokeIdValidation,
-                    password = options.HighGmac is null && options.PasswordFormat == "UTF-8" ? options.Password : null,
-                    passwordHex = options.HighGmac is null && options.PasswordFormat == "Hex" ? options.Password : null,
-                    passwordEnvironmentVariable = options.HighGmac is null && options.PasswordFormat == "Environment" ? options.Password : null,
-                    conformance = options.Conformance.ToString(),
-                    requestTimeoutSeconds = options.RequestTimeoutSeconds,
-                    keepAliveEnabled = KeepAliveEnabled,
-                    keepAliveIntervalSeconds = options.KeepAliveIntervalSeconds,
-                    useSeparateKeepAliveObis = UseSeparateKeepAliveObis,
-                    keepAliveObis = KeepAliveObis.Trim(),
-                    maxReceivePduSize = options.MaxReceivePduSize,
-                    ignoreIdenticalObjectListEntries = options.IgnoreIdenticalObjectListEntries
-                },
-                limits = new
-                {
-                    maxMessageBytes = options.Limits.MaxMessageBytes,
-                    maxDepth = options.Limits.MaxDepth,
-                    maxCollectionItems = options.Limits.MaxCollectionItems,
-                    maxBlockCount = options.Limits.MaxBlockCount
-                },
-                catalog = SavedConfiguration.CaptureCatalog(Objects.Where(obj => !obj.IsCustom), catalogAssociation)
-            };
-            await JsonSerializer.SerializeAsync(stream, snapshot, SavedConfiguration.JsonOptions, operation.Token);
-            await stream.FlushAsync(operation.Token);
+            await WriteConfigurationAsync(stream, options, operation.Token);
             if (reportFileStatus)
                 Status = $"Конфигурация и каталог ({Objects.Count} объектов) сохранены в JSON.";
         }
@@ -959,6 +891,94 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
             Status = "Сохранение конфигурации отменено. Файл может быть неполным.";
         }
         finally { IsBusy = false; }
+    }
+
+    internal Task SaveWorkspaceConfigurationAsync(Stream stream) =>
+        WriteConfigurationAsync(stream, ParseOptions(), CancellationToken.None);
+
+    private async Task WriteConfigurationAsync(Stream stream, MeterConnectionOptions options, CancellationToken cancellationToken)
+    {
+        var snapshot = new
+        {
+            format = SavedConfiguration.Format,
+            schemaVersion = SavedConfiguration.Version,
+            channel = new
+            {
+                connection = options.Transport == "Serial"
+                    ? (object)new
+                    {
+                        kind = "Serial",
+                        portName = options.Serial!.PortName,
+                        baudRate = options.Serial.BaudRate,
+                        dataBits = options.Serial.DataBits,
+                        parity = options.Serial.Parity.ToString(),
+                        stopBits = options.Serial.StopBits.ToString(),
+                        handshake = options.Serial.Handshake.ToString(),
+                        dtrEnable = options.Serial.DtrEnable,
+                        rtsEnable = options.Serial.RtsEnable,
+                        connectTimeoutSeconds = options.ConnectTimeoutSeconds
+                    }
+                    : new
+                    {
+                        kind = "Tcp",
+                        host = options.Host,
+                        tcpPort = options.TcpPort,
+                        connectTimeoutSeconds = options.ConnectTimeoutSeconds
+                    },
+                framing = new
+                {
+                    kind = options.Framing == "HDLC" ? "Hdlc" : "Wrapper",
+                    clientAddress = options.ClientAddress,
+                    serverLogicalAddress = options.ServerAddress,
+                    serverPhysicalAddress = options.ServerPhysicalAddress,
+                    extendedAddress = options.ExtendedHdlcAddress,
+                    hdlcLinkParameters = options.Framing == "HDLC" ? options.HdlcParameters : null,
+                    informationFrameRetryCount = options.Framing == "HDLC" ? (int?)options.HdlcInformationFrameRetryCount : null,
+                    acknowledgementTimeoutSeconds = options.Framing == "HDLC" ? (double?)options.HdlcAcknowledgementTimeoutSeconds : null,
+                    dmRetryDelaySeconds = options.Framing == "HDLC" ? (double?)options.HdlcDmRetryDelaySeconds : null,
+                    retrySteps = options.HdlcRetrySteps,
+                    clientPort = options.ClientAddress,
+                    serverPort = options.ServerAddress
+                }
+            },
+            association = new
+            {
+                version = options.AssociationVersion,
+                logicalName = options.AssociationObis,
+                useSeparateHlsAssociationObis = UseSeparateHlsAssociationObis,
+                hlsAssociationObis = HlsAssociationObis,
+                authentication = options.HighGmac is null ? options.Authentication.ToString() : "HighGMAC",
+                gmacAuthenticationKey = options.HighGmac?.AuthenticationKey,
+                gmacBlockCipherKey = options.HighGmac?.BlockCipherKey,
+                gmacClientSystemTitle = options.HighGmac?.ClientSystemTitle,
+                gmacServerSystemTitle = options.HighGmac?.ServerSystemTitle,
+                gmacInitialCounter = options.HighGmac?.InitialCounter,
+                useFixedInvokeC1 = options.UseFixedInvokeC1,
+                useHighPriority = UseHighPriority,
+                ignoreInvokeIdValidation = options.IgnoreInvokeIdValidation,
+                password = options.HighGmac is null && options.PasswordFormat == "UTF-8" ? options.Password : null,
+                passwordHex = options.HighGmac is null && options.PasswordFormat == "Hex" ? options.Password : null,
+                passwordEnvironmentVariable = options.HighGmac is null && options.PasswordFormat == "Environment" ? options.Password : null,
+                conformance = options.Conformance.ToString(),
+                requestTimeoutSeconds = options.RequestTimeoutSeconds,
+                keepAliveEnabled = KeepAliveEnabled,
+                keepAliveIntervalSeconds = options.KeepAliveIntervalSeconds,
+                useSeparateKeepAliveObis = UseSeparateKeepAliveObis,
+                keepAliveObis = KeepAliveObis.Trim(),
+                maxReceivePduSize = options.MaxReceivePduSize,
+                ignoreIdenticalObjectListEntries = options.IgnoreIdenticalObjectListEntries
+            },
+            limits = new
+            {
+                maxMessageBytes = options.Limits.MaxMessageBytes,
+                maxDepth = options.Limits.MaxDepth,
+                maxCollectionItems = options.Limits.MaxCollectionItems,
+                maxBlockCount = options.Limits.MaxBlockCount
+            },
+            catalog = SavedConfiguration.CaptureCatalog(Objects.Where(obj => !obj.IsCustom), catalogAssociation)
+        };
+        await JsonSerializer.SerializeAsync(stream, snapshot, SavedConfiguration.JsonOptions, cancellationToken);
+        await stream.FlushAsync(cancellationToken);
     }
 
     private static string GetString(JsonElement element, string name, string fallback) =>
@@ -989,10 +1009,10 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
         if (value != null)
             value.IsSelected = true;
         previousSelectedObject = value;
-        ++selectionVersion;
+        // A different tab can select another object while the operation still targets the original one.
         ReadSelectedObjectCommand.NotifyCanExecuteChanged();
         UpdateObjectOperationAvailability();
-        if (!IsReading && IsConnected && value != null)
+        if (!IsReading && !IsBusy && IsConnected && value != null)
             Status = $"Выбран {value.Obis}.";
     }
 
@@ -1172,6 +1192,19 @@ public partial class MainViewModel : ViewModelBase, IAsyncDisposable
     public Task ReconnectAfterUpdateAsync() => ConnectAsync();
 
     public Task DisconnectForUpdateAsync() => DisconnectAsync();
+
+    internal async Task DisconnectFromWorkspaceAsync(ActiveConnectionViewModel tile)
+    {
+        if (ActiveConnection != tile) return;
+        if (activeOperation is { } operation)
+        {
+            CancelOperation();
+            await operation.Completion.Task;
+        }
+        if (ActiveConnection != tile) return;
+        if (IsConnected) await DisconnectAsync();
+        else ActiveConnection = null;
+    }
 
     internal async Task ConnectAsync()
     {
